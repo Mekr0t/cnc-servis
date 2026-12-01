@@ -7,9 +7,9 @@ The rules are deliberately short. Goal: `main` always works, everyone knows who 
 | Role | Member | GitHub | Owns | Reviews |
 |---|---|---|---|---|
 | AI expert | Roman Šafranko | `Mekr0t` | `ml/`, `data/`, `backend/app/ml/`, `backend/app/sim/generator.py` | ML, data |
-| Domain expert | Martin Saxa | *to be filled in* | `backend/app/services/prescriptive/`, `docs/report/` | domain, documentation |
-| Software architect | Samuel Šarkan | *to be filled in* | `backend/` (except the above), `docker-compose*.yml`, `infra/`, `.github/` | backend, infra |
-| Software engineer | Jakub Spišák | *to be filled in* | `frontend/` | frontend |
+| Domain expert | Martin Saxa | `martinsaxa` | `backend/app/services/prescriptive/`, `docs/report/` | domain, documentation |
+| Software architect | Samuel Šarkan | `Shars4` | `backend/` (except the above), `docker-compose*.yml`, `infra/`, `.github/` | backend, infra |
+| Software engineer | Jakub Spišák | `jakub-spisak` | `frontend/` | frontend |
 
 Who reviews which files is defined in `.github/CODEOWNERS`.
 

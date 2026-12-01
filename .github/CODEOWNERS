@@ -1,26 +1,25 @@
 # Who reviews which part. The last matching rule wins.
-# TODO (day one): replace <samuel>, <martin>, <jakub> with GitHub handles and uncomment the lines.
 
 # Default: architect
-# *                                   @<samuel>
+*                                     @Shars4
 
 # ML and data: AI expert
 /ml/                                  @Mekr0t
 /data/                                @Mekr0t
-/backend/app/ml/                      @Mekr0t
 /backend/app/sim/generator.py         @Mekr0t
 
 # Backend and infra: architect
-# /backend/                           @<samuel>
-# /docker-compose*.yml                @<samuel>
-# /infra/                             @<samuel>
-# /.github/                           @<samuel>
-# /backend/app/ml/                    @Mekr0t @<samuel>
+/backend/                             @Shars4
+/docker-compose*.yml                  @Shars4
+/infra/                               @Shars4
+/.github/                             @Shars4
+/backend/app/ml/                      @Mekr0t @Shars4
+/backend/app/sim/generator.py         @Mekr0t
 
 # Prescriptive logic and documentation: domain expert
-# /backend/app/services/prescriptive/ @<martin> @Mekr0t
-# /docs/                              @<martin>
-# /docs/SPEC.md                       @<martin> @<samuel>
+/backend/app/services/prescriptive/   @martinsaxa @Mekr0t
+/docs/                                @martinsaxa
+/docs/SPEC.md                         @martinsaxa @Shars4
 
 # Frontend: software engineer
-# /frontend/                          @<jakub>
+/frontend/                            @jakub-spisak

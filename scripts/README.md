@@ -11,10 +11,10 @@ gh auth login
 gh auth refresh -s project          # only if you want to add the issues straight to a GitHub Project
 
 # 1) dry run first
-python scripts/create_issues.py --dry-run --assignees ai=Mekr0t,domain=<martin>,architect=<samuel>,engineer=<jakub>
+python scripts/create_issues.py --dry-run --assignees ai=Mekr0t,domain=martinsaxa,architect=Shars4,engineer=jakub-spisak
 
 # 2) for real (the Project must exist, with the exact name as on GitHub)
-python scripts/create_issues.py --assignees ai=Mekr0t,domain=<martin>,architect=<samuel>,engineer=<jakub> --project "CNC Servis"
+python scripts/create_issues.py --assignees ai=Mekr0t,domain=martinsaxa,architect=Shars4,engineer=jakub-spisak --project "CNC Servis"
 ```
 
 Roles without a given username are not assigned. This can be filled in later on the board.

@@ -164,7 +164,7 @@ Chapters are written in `docs/report/` in Markdown. At the end Martin merges the
 ## 12. Day one — checklist
 
 - [ ] Samuel: create the GitHub repo, upload this foundation, enable `main` protection (PR + 1 approval), create a GitHub Project.
-- [ ] Everyone: send their GitHub username → fill in `.github/CODEOWNERS`.
+- [x] Everyone: send their GitHub username → fill in `.github/CODEOWNERS`.
 - [ ] Samuel: run `python scripts/create_issues.py` (creates labels, milestones and issues assigned by role).
 - [ ] Roman: download the dataset from UCI into `data/raw/ai4i2020.csv`.
 - [ ] Kickoff (30 min): go through PLAN and SPEC, confirm the action catalog and the demo scenario.

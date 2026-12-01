@@ -3,7 +3,7 @@
 
 Usage (from the repo root, after `gh auth login`):
     python scripts/create_issues.py --dry-run
-    python scripts/create_issues.py --assignees ai=Mekr0t,domain=<gh>,architect=<gh>,engineer=<gh>
+    python scripts/create_issues.py --assignees ai=Mekr0t,domain=martinsaxa,architect=Shars4,engineer=jakub-spisak
     python scripts/create_issues.py --project "CNC Servis"      # requires: gh auth refresh -s project
     python scripts/create_issues.py --markdown docs/BACKLOG.md  # only generates BACKLOG.md
 
