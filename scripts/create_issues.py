@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 BACKLOG = Path(__file__).resolve().parent / "backlog.json"
@@ -33,11 +34,24 @@ ESTIMATE_TEXT = {"S": "S (≤ 2 h)", "M": "M (½–1 day)", "L": "L (1–2 days)
 KEY_RE = re.compile(r"^\[([A-Z]+-\d+)\]")
 
 
-def gh(*args: str, check: bool = True) -> str:
-    proc = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
-    if check and proc.returncode != 0:
-        sys.exit(f"gh {' '.join(args[:3])} … failed:\n{proc.stderr.strip()}")
-    return proc.stdout.strip()
+TRANSIENT_ERRORS = ("HTTP 5", "Something went wrong", "submitted too quickly", "secondary rate limit")
+RETRY_DELAYS = (5, 15, 30, 60)
+
+
+def gh(*args: str, check: bool = True, retry: bool = True) -> str:
+    """Run gh; retry transient GitHub errors (HTTP 5xx, GraphQL 'Something went wrong', abuse limits)."""
+    delays = RETRY_DELAYS if retry else ()
+    for attempt in range(len(delays) + 1):
+        proc = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+        if proc.returncode == 0 or not check:
+            return proc.stdout.strip()
+        err = proc.stderr.strip()
+        if attempt < len(delays) and any(t in err for t in TRANSIENT_ERRORS):
+            print(f"    transient GitHub error, retrying in {delays[attempt]} s ...", file=sys.stderr)
+            time.sleep(delays[attempt])
+            continue
+        sys.exit(f"gh {' '.join(args[:3])} ... failed:\n{err}")
+    raise AssertionError("unreachable")
 
 
 def load() -> dict:
@@ -161,16 +175,37 @@ def ensure_milestones(repo: str, data: dict, dry: bool) -> None:
             )
 
 
-def existing_issues(dry: bool) -> dict[str, int]:
+def existing_issues(dry: bool) -> tuple[dict[str, int], dict[str, str]]:
+    """Return {key: issue number} and {key: current body} for issues already in the repo."""
     if dry:
-        return {}
-    raw = gh("issue", "list", "--state", "all", "--limit", "1000", "--json", "number,title")
-    found = {}
+        return {}, {}
+    raw = gh("issue", "list", "--state", "all", "--limit", "1000", "--json", "number,title,body")
+    numbers: dict[str, int] = {}
+    bodies: dict[str, str] = {}
     for issue in json.loads(raw or "[]"):
         m = KEY_RE.match(issue["title"])
         if m:
-            found[m.group(1)] = issue["number"]
-    return found
+            numbers[m.group(1)] = issue["number"]
+            bodies[m.group(1)] = issue["body"]
+    return numbers, bodies
+
+
+def create_issue(cmd: list[str], key: str) -> int:
+    """Create an issue. A failed create may still have gone through on GitHub's side,
+    so before each retry check whether an issue with this key exists (avoids duplicates)."""
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        proc = subprocess.run(["gh", *cmd], capture_output=True, text=True, encoding="utf-8")
+        if proc.returncode == 0:
+            return int(proc.stdout.strip().rstrip("/").rsplit("/", 1)[-1])
+        err = proc.stderr.strip()
+        if attempt == len(RETRY_DELAYS) or not any(t in err for t in TRANSIENT_ERRORS):
+            sys.exit(f"gh issue create [{key}] failed:\n{err}")
+        print(f"    transient GitHub error, retrying in {RETRY_DELAYS[attempt]} s ...", file=sys.stderr)
+        time.sleep(RETRY_DELAYS[attempt])
+        numbers, _ = existing_issues(dry=False)
+        if key in numbers:
+            return numbers[key]
+    raise AssertionError("unreachable")
 
 
 def parse_assignees(spec: str | None, data: dict) -> dict[str, str]:
@@ -207,12 +242,12 @@ def main() -> None:
     repo = "<repo>" if dry else gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")
     print(f"Repo: {repo}{'  (DRY RUN)' if dry else ''}")
 
-    print("Labely:")
+    print("Labels:")
     ensure_labels(data, dry)
     print("Milestones:")
     ensure_milestones(repo, data, dry)
 
-    refs = existing_issues(dry)
+    refs, bodies = existing_issues(dry)
     created: list[dict] = []
     print("Issues:")
     for item in sorted(data["items"], key=lambda i: i["sprint"]):
@@ -234,18 +269,22 @@ def main() -> None:
             who = assignees.get(item["role"], "-")
             print(f"  + {title}  [{', '.join(labels_for(item, data))}] assignee={who}")
             continue
-        url = gh(*cmd)
-        number = int(url.rstrip("/").rsplit("/", 1)[-1])
+        number = create_issue(cmd, item["key"])
         refs[item["key"]] = number
         created.append(item)
         print(f"  + #{number} {title}")
 
-    # Second pass: dependencies as #numbers (they may not have existed at creation time)
+    # Second pass: dependencies as #numbers (they may not have existed at creation time).
+    # Checks every issue, so a run interrupted before this point is repaired by the next run.
     if not dry:
-        for item in created:
-            if item["depends"]:
-                gh("issue", "edit", str(refs[item["key"]]), "--body", issue_body(item, data, refs))
-        print(f"Done: created {len(created)} issues.")
+        updated = 0
+        for item in data["items"]:
+            body = issue_body(item, data, refs)
+            current = bodies.get(item["key"], "").replace("\r\n", "\n").strip()
+            if item["depends"] and current != body.strip():
+                gh("issue", "edit", str(refs[item["key"]]), "--body", body)
+                updated += 1
+        print(f"Done: created {len(created)} issues, updated dependency links in {updated}.")
 
 
 if __name__ == "__main__":
