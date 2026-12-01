@@ -1,0 +1,36 @@
+name: Bug
+description: Something does not work as expected
+title: "[BUG] "
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What I expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshot
+      description: "e.g. docker compose logs api --tail 50"
+      render: shell
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [backend, frontend, ml, simulator, docker, documentation]

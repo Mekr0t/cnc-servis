@@ -1,0 +1,52 @@
+name: Task
+description: New backlog task (feature, ML, documentation, infra)
+title: "[KEY-NN] "
+body:
+  - type: dropdown
+    id: role
+    attributes:
+      label: Role
+      options:
+        - AI expert
+        - Domain expert
+        - Software architect
+        - Software engineer
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - must
+        - should
+        - could
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why are we doing this? Link to the SPEC/PLAN section.
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks
+      value: |
+        - [ ]
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: When is it done? Must be verifiable.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: input
+    id: deps
+    attributes:
+      label: Depends on
+      placeholder: "#12, #15"

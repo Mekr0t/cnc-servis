@@ -1,0 +1,16 @@
+# All text files use LF (otherwise shell scripts fail in Linux containers on Windows)
+* text=auto eol=lf
+
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+*.py        text eol=lf
+*.ps1       text eol=crlf
+*.bat       text eol=crlf
+
+# Binary
+*.png     binary
+*.jpg     binary
+*.pdf     binary
+*.joblib  binary
+*.parquet binary
+*.ipynb   text eol=lf

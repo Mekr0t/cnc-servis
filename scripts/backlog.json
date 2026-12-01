@@ -1,0 +1,302 @@
+{
+  "roles": {
+    "ai": {"name": "AI expert", "member": "Roman Šafranko", "label": "role:ai-expert", "color": "7057ff"},
+    "domain": {"name": "Domain expert", "member": "Martin Saxa", "label": "role:domain-expert", "color": "0e8a16"},
+    "architect": {"name": "Software architect", "member": "Samuel Šarkan", "label": "role:architect", "color": "1d76db"},
+    "engineer": {"name": "Software engineer", "member": "Jakub Spišák", "label": "role:engineer", "color": "d93f0b"}
+  },
+  "sprints": {
+    "1": {"title": "Sprint 1 – Foundation and data", "due_on": "2026-12-06T22:59:00Z", "description": "Tue 1 Dec – Sun 6 Dec: everyone knows what they are doing and docker compose up shows something"},
+    "2": {"title": "Sprint 2 – Prediction and prescription", "due_on": "2026-12-13T22:59:00Z", "description": "Mon 7 Dec – Sun 13 Dec: the whole loop works end-to-end"},
+    "3": {"title": "Sprint 3 – Added value and hand-in", "due_on": "2026-12-18T22:59:00Z", "description": "Mon 14 Dec – Fri 18 Dec: wow effect + documentation, feature freeze Wed 16 Dec"}
+  },
+  "items": [
+    {
+      "key": "ARCH-01", "title": "Set up the repo, main protection and GitHub Project",
+      "role": "architect", "sprint": 1, "priority": "must", "area": "infra", "estimate": "S", "depends": [],
+      "context": "Foundation for collaboration as described in CONTRIBUTING.md.",
+      "tasks": ["Create the repo and upload the base (docs, .github, compose, scripts)", "Protect main: PR required, 1 approval, CI must pass, force push disabled", "GitHub Project with columns Backlog / Todo / In progress / In review / Done", "Fill in GitHub usernames in .github/CODEOWNERS and CONTRIBUTING.md", "Run scripts/create_issues.py"],
+      "acceptance": ["All 4 members have access", "Backlog issues are on the board with a role and milestone", "Direct push to main is rejected"]
+    },
+    {
+      "key": "ARCH-02", "title": "Walking skeleton: docker compose (db, api /health, web)",
+      "role": "architect", "sprint": 1, "priority": "must", "area": "infra", "estimate": "M", "depends": ["ARCH-01"],
+      "context": "Get an end-to-end skeleton as early as possible, so everyone can add their part to it. SPEC §1, §8.",
+      "tasks": ["backend/Dockerfile with targets base / api / trainer, entrypoint.sh (alembic upgrade → seed → exec)", "FastAPI app with GET /api/v1/health", "frontend/Dockerfile (build → nginx) + nginx.conf with SPA fallback and /api/ proxy", "Verify docker-compose.yml and docker-compose.dev.yml from the repo", "Try it on Windows and on Linux/Mac"],
+      "acceptance": ["docker compose up --build from a clean clone → http://localhost:8080 shows a page that loads /api/v1/health", "The API runs even without a model (health returns model_version: null)", "The CI docker job passes"]
+    },
+    {
+      "key": "ARCH-03", "title": "DB schema v1, Alembic migration and seed",
+      "role": "architect", "sprint": 1, "priority": "must", "area": "backend", "estimate": "M", "depends": ["ARCH-02", "DOM-02"],
+      "context": "Data model from SPEC §2.",
+      "tasks": ["SQLAlchemy models for all tables from SPEC §2", "First Alembic migration including enums and indexes", "Partial unique indexes: 1 active model per task; 1 open recommendation per (machine, action)", "Seed: 3 customers, 6 machines, 3 technicians, action catalog (values from DOM-02); only if the DB is empty"],
+      "acceptance": ["alembic upgrade head on an empty DB succeeds", "Seed data is in the DB after startup", "Unique indexes exist and are covered by a test"]
+    },
+    {
+      "key": "ARCH-04", "title": "CI pipeline (ruff, pytest, frontend build)",
+      "role": "architect", "sprint": 1, "priority": "should", "area": "infra", "estimate": "S", "depends": ["ARCH-02"],
+      "context": "The workflow .github/workflows/ci.yml is ready and activates once code exists.",
+      "tasks": ["requirements-dev.txt (pytest, ruff, httpx)", "Verify CI with the real backend (Postgres service) and the frontend", "Make CI a required check for merging into main"],
+      "acceptance": ["A PR with a lint error or a failing test is red", "CI on a PR takes less than 5 min"]
+    },
+    {
+      "key": "ARCH-05", "title": "API contract v1 and TS type generation",
+      "role": "architect", "sprint": 1, "priority": "must", "area": "backend", "estimate": "M", "depends": ["ARCH-02"],
+      "context": "Frontend and backend must be able to work in parallel. The contract is frozen on Sun 6 Dec. SPEC §3.",
+      "tasks": ["Pydantic schemas and routers with stubs (sample data) for all endpoints from SPEC §3", "Examples in OpenAPI", "Agree with the FE on response shapes for the dashboard and machine detail", "Verify npm run gen:api in the frontend"],
+      "acceptance": ["Swagger /docs contains all endpoints from SPEC §3 with examples", "The frontend can generate types and call the stubs", "The contract is frozen by Sun 6 Dec"]
+    },
+    {
+      "key": "AI-01", "title": "Load and clean the AI4I 2020 dataset",
+      "role": "ai", "sprint": 1, "priority": "must", "area": "data", "estimate": "M", "depends": [],
+      "context": "Assignment: use a dataset and clean the data. Known issues are in data/README.md and SPEC §4.1.",
+      "tasks": ["Download ai4i2020.csv from UCI into data/raw/", "ml/src/clean.py: utf-8-sig, rename columns, drop UDI and Product ID, check nulls, duplicates and ranges", "Resolve the 9 failures without a mode and the 18 RNF without a failure per SPEC §4.1", "Output data/processed/ai4i_clean.parquet + ml/reports/cleaning.json"],
+      "acceptance": ["The script is idempotent and runs in the trainer container", "cleaning.json contains counts before and after each step", "Counts match SPEC §4.1 (or SPEC is corrected)"]
+    },
+    {
+      "key": "AI-02", "title": "EDA and the 2 required visualizations",
+      "role": "ai", "sprint": 1, "priority": "must", "area": "ml", "estimate": "M", "depends": ["AI-01"],
+      "context": "Assignment: analyze the data and create 2 visualizations. They are also shown in the IS (ENG-08).",
+      "tasks": ["Notebook ml/notebooks/01_eda.ipynb: distributions, correlations, failures by L/M/H", "Visualization 1: class and failure-mode distribution (imbalance)", "Visualization 2: rpm × torque, color = mode, power isolines at 3,500 W and 9,000 W", "Optional: ΔT × rpm (HDF region), tool wear × torque (OSF limits)", "ml/src/eda.py exports PNGs + ml/reports/eda.json for the frontend"],
+      "acceptance": ["2 PNGs in ml/reports/figures/ with axis labels and units", "eda.json contains data for both charts (sample of at most 2,000 points)", "5–10 sentences of commentary on the findings for the documentation"]
+    },
+    {
+      "key": "AI-03", "title": "Feature module features.py + tests",
+      "role": "ai", "sprint": 1, "priority": "must", "area": "ml", "estimate": "S", "depends": ["AI-01"],
+      "context": "The single place where features are computed, for both training and the API. SPEC §4.2.",
+      "tasks": ["backend/app/ml/features.py: build_features (DataFrame) and derive (single reading)", "Constants FEATURES_RAW, FEATURES_DERIVED, TOOL_LIFE_LIMIT_MIN", "Unit tests on 3 hand-calculated rows"],
+      "acceptance": ["Training and the API import only this module", "Tests pass in CI"]
+    },
+    {
+      "key": "DOM-01", "title": "Domain analysis and glossary",
+      "role": "domain", "sprint": 1, "priority": "must", "area": "docs", "estimate": "S", "depends": [],
+      "context": "A shared language for the UI and the documentation.",
+      "tasks": ["Description of typical CNC milling machine failures and their mapping to AI4I modes (TWF, HDF, PWF, OSF, RNF)", "Glossary of terms for the UI and the documentation", "Roles in the service company (dispatcher, technician, customer) for UI and documentation", "Draft docs/report/01-introduction.md"],
+      "acceptance": ["The chapter 1 draft and the glossary are in the repo", "The team agreed on the term names in the UI"]
+    },
+    {
+      "key": "DOM-02", "title": "Action catalog, cost model and seed data",
+      "role": "domain", "sprint": 1, "priority": "must", "area": "prescriptive", "estimate": "M", "depends": ["DOM-01"],
+      "context": "Assignment: at least 3 action types, at least 2 factors. Default values are in SPEC §5.2 and §5.3.",
+      "tasks": ["Review and adjust prices, durations, effectiveness and downtime costs by criticality", "A short justification or source for each value", "Seed data: customers, 6 machines (criticality, variant), technicians, as JSON/YAML for Samuel", "Agree with Roman on C_FN and C_FP for the threshold choice"],
+      "acceptance": ["SPEC §5.2–5.3 are final and have justifications", "Seed data is in the repo in a form ARCH-03 can use directly"]
+    },
+    {
+      "key": "ENG-01", "title": "Frontend skeleton (Vite, React, TS, routing, API client)",
+      "role": "engineer", "sprint": 1, "priority": "must", "area": "frontend", "estimate": "M", "depends": ["ARCH-02"],
+      "context": "The stack and screens are in SPEC §7.",
+      "tasks": ["Vite + React + TS (strict), React Router, TanStack Query, Tailwind + shadcn/ui, Recharts", "Layout with a side menu: Fleet overview, Recommendations, Work orders, What-if, Models, Action catalog (English texts)", "npm scripts: dev, build, lint, typecheck, gen:api", "Vite proxy /api → localhost:8000", "Mock data until the API stubs are ready"],
+      "acceptance": ["npm run dev and docker build both work", "All routes from SPEC §7 exist (still empty)", "The CI frontend job passes"]
+    },
+    {
+      "key": "ENG-02", "title": "Screen wireframes",
+      "role": "engineer", "sprint": 1, "priority": "should", "area": "frontend", "estimate": "S", "depends": [],
+      "context": "Quickly agree on what the dispatcher needs to see before coding starts.",
+      "tasks": ["Wireframes: Fleet overview, Machine detail, Recommendations, Work orders, What-if, Models (Figma, Excalidraw or paper)", "Review with Martin (dispatcher's view) and Roman (ML screens)"],
+      "acceptance": ["Images are in docs/report/img/wireframes/", "Agreed at the sync"]
+    },
+    {
+      "key": "AI-04", "title": "Train and compare Random Forest vs. XGBoost",
+      "role": "ai", "sprint": 2, "priority": "must", "area": "ml", "estimate": "L", "depends": ["AI-03"],
+      "context": "Assignment: implement and compare 2 ML algorithms, evaluate with suitable metrics. Methodology is in SPEC §4.4.",
+      "tasks": ["ml/src/train.py: 80/20 split + 5-fold stratified CV", "LogReg baseline, Random Forest, XGBoost × raw and raw+derived feature sets", "Light hyperparameter tuning", "Metrics: Precision, Recall, F1, PR-AUC, ROC-AUC, Accuracy + dummy, balanced accuracy, confusion matrix", "ml/reports/metrics.json + figures (PR curves, confusion matrices)"],
+      "acceptance": ["The comparison table is in metrics.json", "The winner is chosen by F1/PR-AUC, not accuracy", "Results are reproducible (random_state=42)"]
+    },
+    {
+      "key": "AI-05", "title": "Cost-based threshold and probability calibration",
+      "role": "ai", "sprint": 2, "priority": "should", "area": "ml", "estimate": "M", "depends": ["AI-04", "DOM-02"],
+      "context": "Links prediction to costs (prescription). SPEC §4.4 point 4.",
+      "tasks": ["OOF probabilities → expected-cost curve by threshold", "Calibration: Brier score before and after, CalibratedClassifierCV if needed", "Cost vs. threshold plot into ml/reports/figures/"],
+      "acceptance": ["The threshold is written to metadata.json", "Plot + 3 sentences of explanation for the documentation"]
+    },
+    {
+      "key": "AI-06", "title": "Failure-mode model (multi-label)",
+      "role": "ai", "sprint": 2, "priority": "must", "area": "ml", "estimate": "M", "depends": ["AI-04"],
+      "context": "The prescriptive engine needs p_m for TWF, HDF, PWF, OSF. SPEC §4.3.",
+      "tasks": ["Multi-label model for 4 modes (excluding the 9 failures without a mode)", "Per-mode recall; document why TWF does not work out", "Output p_m in the format the engine expects"],
+      "acceptance": ["model_modes.joblib returns probabilities for 4 modes", "Per-mode recall is in metrics.json"]
+    },
+    {
+      "key": "AI-07", "title": "Export model artifacts and metadata.json",
+      "role": "ai", "sprint": 2, "priority": "must", "area": "ml", "estimate": "S", "depends": ["AI-04", "AI-06"],
+      "context": "The API loads the model from ml/artifacts/current/. Format is in SPEC §4.5. Goal: first model by Wed 9 Dec.",
+      "tasks": ["Save model_binary.joblib, model_modes.joblib, metadata.json", "Keep the size under 20 MB (restrict RF)", "Run via docker compose --profile train run --rm trainer"],
+      "acceptance": ["Clean clone + docker compose up → the API loads the model (health shows model_version)", "metadata.json contains sklearn_version, threshold, features and metrics"]
+    },
+    {
+      "key": "AI-08", "title": "Telemetry generator for the fleet simulator",
+      "role": "ai", "sprint": 2, "priority": "must", "area": "sim", "estimate": "M", "depends": ["AI-03"],
+      "context": "A virtual model of operation (added value). SPEC §6.",
+      "tasks": ["backend/app/sim/generator.py: normal mode + scenarios overheat, overload, power, wear", "Verify parameters against the data (means, standard deviations, rpm–torque correlation)", "Unit tests: value ranges, scenarios shift ΔT, power and strain in the right direction", "Optional: AI4I rules for simulated failures"],
+      "acceptance": ["Normal mode has statistics close to AI4I (tolerance in the test)", "The overheat scenario meets the HDF conditions within ~20 cycles"]
+    },
+    {
+      "key": "ARCH-06", "title": "Inference and reading ingest in the API",
+      "role": "architect", "sprint": 2, "priority": "must", "area": "backend", "estimate": "L", "depends": ["ARCH-03", "AI-03", "AI-07"],
+      "context": "The heart of the integration: reading → prediction → prescription → DB. SPEC §3, §4.5, §5.4. Until AI-07 and DOM-04 are done, a stub model and stub engine are enough.",
+      "tasks": ["app/ml/inference.py + registry.py: load MODEL_DIR, register into ml_models, check sklearn_version", "POST /machines/{id}/readings: store → predict → engine → store prediction + recommendations (dedup per SPEC §5.4) → machine status", "POST /predict without persisting", "Without a model, return 503 with a clear message"],
+      "acceptance": ["Integration test: a reading with overheating values creates a prediction and a recommendation in the DB", "Ingesting one reading takes less than 200 ms (without SHAP)"]
+    },
+    {
+      "key": "DOM-04", "title": "Prescriptive engine implementation",
+      "role": "domain", "sprint": 2, "priority": "must", "area": "prescriptive", "estimate": "L", "depends": ["DOM-02", "AI-03"],
+      "context": "Assignment: propose actions, take factors into account, justify them. The algorithm is in SPEC §5.4, the hybrid with the tool-life rule in ADR 0003.",
+      "tasks": ["backend/app/services/prescriptive/engine.py as a pure function", "config.py with parameters, rationale.py with a rationale template", "Tool-life rule", "Unit tests for scenarios S1–S6 from SPEC §5.6"],
+      "acceptance": ["All 6 scenarios pass", "Every recommendation has a rationale and factors", "The engine uses no DB, HTTP or datetime.now()"]
+    },
+    {
+      "key": "DOM-05", "title": "Validate recommendations from a practitioner's view",
+      "role": "domain", "sprint": 2, "priority": "must", "area": "prescriptive", "estimate": "S", "depends": ["DOM-04"],
+      "context": "Recommendations must make sense to a service technician, not just pass a test.",
+      "tasks": ["Go through the outputs for S1–S6 and 3–4 edge cases", "If a result makes no sense, adjust parameters together with SPEC and tests", "Table of examples for chapter 4"],
+      "acceptance": ["Scenarios are pytest fixtures and are documented in docs/report/04-prescriptive.md"]
+    },
+    {
+      "key": "ARCH-07", "title": "Recommendations and work orders in the API",
+      "role": "architect", "sprint": 2, "priority": "must", "area": "backend", "estimate": "M", "depends": ["ARCH-06"],
+      "context": "Closing the loop: recommendation → work order → completion. SPEC §3.",
+      "tasks": ["GET /recommendations with filters, POST accept and reject", "CRUD /work-orders, POST complete", "On completion: recommendation done, sim_scenario=normal, for TOOL_REPLACE tool_change_seq += 1", "GET /analytics/fleet"],
+      "acceptance": ["API test of the whole loop: ingest → recommendation → accept → work order → complete → machine status ok"]
+    },
+    {
+      "key": "ARCH-08", "title": "Simulator runner as a separate container",
+      "role": "architect", "sprint": 2, "priority": "must", "area": "sim", "estimate": "M", "depends": ["ARCH-06", "AI-08"],
+      "context": "The simulator is an external API client, like an IoT gateway. SPEC §6.",
+      "tasks": ["backend/app/sim/runner.py: loop, GET /machines, POST readings (httpx, retry when the API is down)", "React to sim_scenario and tool_change_seq", "Configuration via SIM_* variables, simulator service in compose"],
+      "acceptance": ["After docker compose up, readings for 6 machines arrive every 5 s", "A scenario change via PATCH takes effect within 30 s"]
+    },
+    {
+      "key": "ARCH-12", "title": "Azure: provisioning and first deployment of the walking skeleton",
+      "role": "architect", "sprint": 2, "priority": "must", "area": "infra", "estimate": "M", "depends": ["ARCH-02"],
+      "context": "The system must also run hosted on Azure (ADR 0004: Container Apps + PostgreSQL Flexible Server + ACR). Start early to find quota and credit problems.",
+      "tasks": ["Create the resource group, ACR, PostgreSQL Flexible Server and Container Apps environment", "infra/azure/deploy.sh + README", "Deploy db + api /health + web", "API_UPSTREAM in nginx", "Model baked into the image"],
+      "acceptance": ["The public URL shows the app and /api/v1/health returns ok from Azure"]
+    },
+    {
+      "key": "ENG-03", "title": "Fleet overview (dashboard)",
+      "role": "engineer", "sprint": 2, "priority": "must", "area": "frontend", "estimate": "M", "depends": ["ENG-01", "ARCH-05"],
+      "context": "The first screen of the demo. SPEC §7.",
+      "tasks": ["KPI tiles from GET /analytics/fleet", "Machine cards: code, customer, status (color), probability, primary recommendation", "5 s polling, click → machine detail"],
+      "acceptance": ["Status changes live following the simulator", "Loading, error and empty states are handled"]
+    },
+    {
+      "key": "ENG-04", "title": "Machine detail (telemetry, prediction, scenarios)",
+      "role": "engineer", "sprint": 2, "priority": "must", "area": "frontend", "estimate": "L", "depends": ["ENG-03"],
+      "context": "The main screen for showing the prediction. SPEC §7.",
+      "tasks": ["Telemetry charts (temperatures in °C, rpm, torque, tool wear) + probability over time with a threshold line", "Current prediction panel: modes, top factors (if available)", "Simulator scenario switch (PATCH /machines/{id})", "Work order history tab"],
+      "acceptance": ["With the overheat scenario, probability visibly rises within 1–2 min", "Charts handle the last 200 points without stuttering"]
+    },
+    {
+      "key": "ENG-05", "title": "Recommendations and work orders in the UI",
+      "role": "engineer", "sprint": 2, "priority": "must", "area": "frontend", "estimate": "M", "depends": ["ENG-01", "ARCH-07"],
+      "context": "The dispatcher decides on recommendations. SPEC §7.",
+      "tasks": ["/recommendations: table with a filter, detail with rationale and factor breakdown", "Accept (technician, due date) / Reject (note required)", "/work-orders: list or kanban, status change, completion"],
+      "acceptance": ["The whole loop can be clicked through in the UI", "After a work order is completed, the machine status on the dashboard changes"]
+    },
+    {
+      "key": "ENG-06", "title": "What-if simulator",
+      "role": "engineer", "sprint": 3, "priority": "must", "area": "twin", "estimate": "M", "depends": ["ENG-01", "ARCH-06"],
+      "context": "Added value with the best cost/benefit ratio. SPEC §7.",
+      "tasks": ["6 sliders + machine selection → POST /predict (300 ms debounce)", "Probability gauge, modes, recommendations", "Highlighted limits (ΔT 8.6 K, 1,380 rpm, 3,500 / 9,000 W) + derived values"],
+      "acceptance": ["Crossing the 9,000 W limit visibly changes both the prediction and the recommendation", "Nothing is stored in the DB"]
+    },
+    {
+      "key": "ENG-07", "title": "3D digital twin of the machine",
+      "role": "engineer", "sprint": 3, "priority": "should", "area": "twin", "estimate": "L", "depends": ["ENG-04"],
+      "context": "Wow effect for the instructor. Timebox 2 days, fallback 2D SVG. SPEC §7.",
+      "tasks": ["Procedural milling machine model in react-three-fiber (bed, table, column, spindle head, tool)", "Binding to live data: tool color, spindle glow, rotation, warning on P1/P2", "Use it in machine detail and in what-if", "If not done by Wed 16 Dec, switch to 2D SVG"],
+      "acceptance": ["The twin reacts to the overheat scenario and to a tool change", "Smooth on an ordinary laptop"]
+    },
+    {
+      "key": "ENG-08", "title": "Models & data page",
+      "role": "engineer", "sprint": 3, "priority": "must", "area": "frontend", "estimate": "M", "depends": ["AI-02", "AI-04", "ARCH-06"],
+      "context": "Shows the ML results directly in the IS. SPEC §7.",
+      "tasks": ["2 required visualizations from GET /analytics/dataset", "Algorithm comparison, confusion matrix, PR curve from GET /models", "Active model, threshold and a short explanation of why not accuracy"],
+      "acceptance": ["All numbers come from the API, nothing is hard-coded in the FE"]
+    },
+    {
+      "key": "AI-09", "title": "Prediction explainability (SHAP)",
+      "role": "ai", "sprint": 3, "priority": "should", "area": "ml", "estimate": "M", "depends": ["AI-07", "ARCH-06"],
+      "context": "An answer to the question of why the model says 72 %. SPEC §4.6.",
+      "tasks": ["TreeExplainer over the binary model → top_factors", "Compute only when p ≥ threshold and in /predict", "Check for the documentation: does SHAP surface ΔT, power and strain?"],
+      "acceptance": ["top_factors are shown in the detail and in what-if", "/predict takes less than 500 ms"]
+    },
+    {
+      "key": "ARCH-09", "title": "Closed loop, machine status and recommendation expiry",
+      "role": "architect", "sprint": 3, "priority": "should", "area": "backend", "estimate": "S", "depends": ["ARCH-07", "ARCH-08"],
+      "context": "Demo step 4 from PLAN §8. SPEC §2, §5.4.",
+      "tasks": ["Machine status per SPEC §2 (critical / warning / attention / ok / maintenance / offline)", "Expiry of proposed recommendations (miss_count)", "Optional simulated failures: POST /events, SIM_FAILURES"],
+      "acceptance": ["Demo step 4 works without manual DB intervention"]
+    },
+    {
+      "key": "ARCH-10", "title": "Integration tests and clean-clone test",
+      "role": "architect", "sprint": 3, "priority": "must", "area": "infra", "estimate": "M", "depends": ["ARCH-07", "ARCH-08"],
+      "context": "The hand-in must not fail on \"it worked on my machine\".",
+      "tasks": ["API test of the whole loop runs in CI", "Test on a clean clone on another computer (Windows and Linux/Mac, if possible)", "Optional retention of simulated readings"],
+      "acceptance": ["git clone → cp .env.example .env → docker compose up --build → the demo works within 5 min"]
+    },
+    {
+      "key": "ARCH-13", "title": "Azure: CD pipeline and demo deployment",
+      "role": "architect", "sprint": 3, "priority": "must", "area": "infra", "estimate": "M", "depends": ["ARCH-12", "ARCH-10"],
+      "context": "Hosted demo on Azure (ADR 0004) with local compose as a backup. Mind the credit: stop or scale down resources when not demoing.",
+      "tasks": ["deploy.yml with OIDC", "Simulator app", "Secrets", "Smoke test of the demo scenario on Azure", "Cost check + shutdown/cleanup instructions"],
+      "acceptance": ["The demo scenario from PLAN §8 works on the Azure URL", "Deployment from GitHub Actions works without manual steps"]
+    },
+    {
+      "key": "ARCH-11", "title": "Documentation: integration into the IS",
+      "role": "architect", "sprint": 3, "priority": "must", "area": "docs", "estimate": "M", "depends": ["ARCH-07"],
+      "context": "Chapter 5 of the documentation (PLAN §9).",
+      "tasks": ["docs/report/05-integration.md: architecture (diagram), DB ER diagram, API overview, deployment (including Azure)", "Update the ADRs if anything changed"],
+      "acceptance": ["The chapter is finished and matches the state of the code"]
+    },
+    {
+      "key": "AI-10", "title": "Documentation: data and predictive maintenance",
+      "role": "ai", "sprint": 3, "priority": "must", "area": "docs", "estimate": "M", "depends": ["AI-04", "AI-05", "AI-06"],
+      "context": "Chapters 2 and 3 of the documentation (PLAN §9).",
+      "tasks": ["docs/report/02-data.md: source, cleaning, EDA, 2 visualizations", "docs/report/03-predictive.md: algorithms, methodology, results, comparison, limitations (TWF, synthetic data)"],
+      "acceptance": ["All numbers come from metrics.json and cleaning.json", "Charts have captions and are referenced in the text"]
+    },
+    {
+      "key": "DOM-07", "title": "Documentation: prescriptive maintenance",
+      "role": "domain", "sprint": 3, "priority": "must", "area": "docs", "estimate": "M", "depends": ["DOM-05"],
+      "context": "Chapter 4 of the documentation (PLAN §9).",
+      "tasks": ["Action catalog, 4 factors, decision logic", "Worked example (SPEC §5.5) and validation scenarios", "Limitations and how the parameters would be calibrated from real data"],
+      "acceptance": ["The chapter contains a justification of all parameters"]
+    },
+    {
+      "key": "DOM-08", "title": "Demo scenario and rehearsal",
+      "role": "domain", "sprint": 3, "priority": "must", "area": "docs", "estimate": "S", "depends": ["ARCH-10"],
+      "context": "The demo scenario is in PLAN §8. Rehearsal on Thu 17 Dec.",
+      "tasks": ["Finalize the scenario according to the actual state", "Who says and shows what", "Rehearsal (max 10 min) with the whole team", "Backup plan: recorded demo video"],
+      "acceptance": ["The rehearsal took place and the backup video is recorded"]
+    },
+    {
+      "key": "DOM-09", "title": "Assemble the final documentation (PDF)",
+      "role": "domain", "sprint": 3, "priority": "must", "area": "docs", "estimate": "M", "depends": ["AI-10", "ARCH-11", "DOM-07", "ENG-09"],
+      "context": "Martin is the documentation editor (PLAN §9).",
+      "tasks": ["Chapters 1 and 8 and sources (AI4I citation)", "Consistent terminology and formatting", "Export to PDF"],
+      "acceptance": ["The PDF is ready for hand-in on Fri 18 Dec"]
+    },
+    {
+      "key": "ENG-09", "title": "Documentation: UI, solution showcase and screenshots",
+      "role": "engineer", "sprint": 3, "priority": "should", "area": "docs", "estimate": "S", "depends": ["ENG-05", "ENG-06"],
+      "context": "Chapters 6 and 7 of the documentation (PLAN §9).",
+      "tasks": ["docs/report/06-ui-and-demo.md: screens with screenshots and descriptions", "docs/report/07-added-value.md together with Roman"],
+      "acceptance": ["Screenshots are from the final version"]
+    },
+    {
+      "key": "ENG-10", "title": "UX polish for the demo",
+      "role": "engineer", "sprint": 3, "priority": "should", "area": "frontend", "estimate": "S", "depends": ["ENG-05"],
+      "context": "The demo will be shown on a projector.",
+      "tasks": ["Consistent colors for statuses and priorities", "Number and currency formatting via Intl.NumberFormat('en-GB')", "Empty and error states", "Readability at 1280×720"],
+      "acceptance": ["The demo looks good on a projector (tried at the rehearsal)"]
+    },
+    {
+      "key": "AI-11", "title": "(could) Remaining tool life – regression, MAE",
+      "role": "ai", "sprint": 3, "priority": "could", "area": "ml", "estimate": "M", "depends": ["AI-04"],
+      "context": "The assignment also mentions MAE. Only if time remains.",
+      "tasks": ["Target: minutes until tool replacement/failure (from the UDI record order)", "Regression model, MAE metric", "Display in machine detail"],
+      "acceptance": ["MAE is in metrics.json; if it makes no sense, the justification is in the documentation"]
+    }
+  ]
+}

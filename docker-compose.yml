@@ -1,0 +1,96 @@
+# CNC Servis — demo / "production-like" run:  docker compose up --build
+# Target design from SPEC §1 and §8; Azure deployment in §8.1. Dockerfiles are created in issue ARCH-02 (walking skeleton).
+name: cnc-servis
+
+x-backend-env: &backend-env
+  DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-cnc}:${POSTGRES_PASSWORD:-cnc}@db:5432/${POSTGRES_DB:-cnc}}
+  MODEL_DIR: ${MODEL_DIR:-/models/current}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cnc}
+      POSTGRES_USER: ${POSTGRES_USER:-cnc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cnc}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      # Root context: lets the image COPY ml/artifacts/current into the image (ADR 0004).
+      # The bind mount below is kept for local development.
+      context: .
+      dockerfile: backend/Dockerfile
+      target: api
+    environment:
+      <<: *backend-env
+    volumes:
+      - ./ml/artifacts:/models:ro
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  simulator:
+    build:
+      context: .  # root context, same as api
+      dockerfile: backend/Dockerfile
+      target: api
+    command: ["python", "-m", "app.sim.runner"]
+    environment:
+      API_URL: http://api:8000/api/v1
+      SIM_ENABLED: ${SIM_ENABLED:-true}
+      SIM_TICK_SECONDS: ${SIM_TICK_SECONDS:-5}
+      SIM_WEAR_SCALE: ${SIM_WEAR_SCALE:-0.2}
+      SIM_FAILURES: ${SIM_FAILURES:-false}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+    environment:
+      # nginx proxy target for /api. Azure: internal FQDN of the api app (SPEC §8.1).
+      API_UPSTREAM: ${API_UPSTREAM:-http://api:8000}
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Model training on demand:  docker compose --profile train run --rm trainer
+  trainer:
+    profiles: ["train"]
+    build:
+      context: .  # root context, same as api
+      dockerfile: backend/Dockerfile
+      target: trainer
+    working_dir: /workspace
+    environment:
+      PYTHONPATH: /app
+    volumes:
+      - ./ml:/workspace/ml
+      - ./data:/workspace/data
+    command: ["python", "ml/src/train.py"]
+
+volumes:
+  db-data:

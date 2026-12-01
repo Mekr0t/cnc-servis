@@ -1,0 +1,503 @@
+# Technical Specification — CNC Servis
+
+> Source of truth for **what** we are building. Order and deadlines are in [`PLAN.md`](PLAN.md). Every change to this file goes through a PR approved by the owner of the affected section (named in the heading).
+> Numeric parameters marked ⚙️ are default values. The domain expert may adjust them, but the change must be reflected in the seed and in the tests.
+
+## 0. Conventions
+
+- **Language:** everything in English (code, identifiers, JSON keys, commits, UI texts, documentation).
+- **JSON:** `snake_case` in the API and in the frontend types (types are generated from OpenAPI, nothing is mapped by hand).
+- **Units:** the API and DB use the dataset units (K, rpm, Nm, min, W, €). The frontend displays temperatures in °C (K is shown in the tooltip).
+- **Time:** `timestamptz`, ISO 8601 in UTC; the frontend displays it in `Europe/Bratislava`.
+- **Failure modes:** `TWF` tool wear, `HDF` heat dissipation, `PWF` power, `OSF` overstrain, `RNF` random failure (not modeled).
+
+---
+
+## 1. Architecture *(owner: Samuel)*
+
+```text
+┌───────────── docker compose ─────────────────────────────────────────────┐
+│                                                                          │
+│  web  (nginx:alpine, :8080→80)                                           │
+│   ├─ /            built React (Vite)                                     │
+│   └─ /api/*  ──▶  api (FastAPI, :8000)                                   │
+│                    ├─ /api/v1/...   REST, OpenAPI at /docs               │
+│                    ├─ app/ml        loads the model from /models/current │
+│                    ├─ app/services/prescriptive   prescriptive engine    │
+│                    └──▶ db (postgres:16-alpine, :5433→5432)              │
+│                                                                          │
+│  simulator (same image as api, command python -m app.sim.runner)         │
+│   └─ every N s: POST /api/v1/machines/{id}/readings                      │
+│                                                                          │
+│  trainer (profile "train", target "trainer" of the same Dockerfile)      │
+│   └─ python ml/src/train.py → ml/artifacts/current/                      │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+Principles:
+
+1. **One Python codebase** (`backend/`) serves the API, the simulator and training. `app/ml/features.py` is the only place where features are computed, so training and inference cannot diverge.
+2. **The simulator is an external client.** It communicates only through the public REST API, just as a real IoT gateway would. This also proves that the API works.
+3. **The prescriptive engine is a pure function** (input → output, no DB, no HTTP). It can be tested without starting anything.
+4. **The model is an artifact, not code.** The API loads `ml/artifacts/current/` at startup and registers it in the `ml_models` table.
+
+Ports (local): web `8080`, api `8000` (Swagger `http://localhost:8000/docs`), db `5433` (to avoid a clash with a local Postgres), Vite dev `5173`.
+
+**Hosted deployment:** the same containers (`web`, `api`, `simulator`) run on Azure Container Apps with Azure Database for PostgreSQL – Flexible Server instead of the `db` container (see §8.1 and [ADR 0004](adr/0004-azure-deployment.md)). Local development stays on Docker Compose.
+
+---
+
+## 2. Data model *(owner: Samuel; domain values: Martin)*
+
+Migrations only through Alembic. Every table has `id` (PK) and `created_at timestamptz default now()` unless stated otherwise.
+
+| Table | Columns | Notes |
+|---|---|---|
+| `customers` | `name`, `ico` null, `contact_email`, `contact_phone` null, `address` null | Customers of the service company |
+| `machines` | `customer_id` FK, `code` unique (e.g. `CNC-03`), `name`, `model`, `criticality` enum `A/B/C`, `hourly_downtime_cost_eur` numeric, `quality_variant` enum `L/M/H`, `status` enum, `sim_scenario` enum, `tool_change_seq` int default 0, `installed_at` date | `status`: `ok`, `attention`, `warning`, `critical`, `maintenance`, `offline`. `sim_scenario`: `normal`, `overheat`, `overload`, `power`, `wear` |
+| `sensor_readings` | `machine_id` FK, `ts`, `quality_variant`, `air_temp_k`, `process_temp_k`, `rotational_speed_rpm` int, `torque_nm`, `tool_wear_min` int, `source` enum `simulator/manual/import` | Index `(machine_id, ts desc)`. `id` is `bigint` |
+| `ml_models` | `version` unique, `task` enum `binary/modes`, `algorithm`, `features` jsonb, `threshold` null, `metrics` jsonb, `artifact_path`, `trained_at`, `is_active` bool | Partial unique index: at most 1 active model per `task` |
+| `predictions` | `reading_id` FK unique, `machine_id` FK, `model_id` FK, `failure_probability`, `is_failure_predicted` bool, `mode_probabilities` jsonb, `derived` jsonb, `top_factors` jsonb null | `derived` = ΔT, power, strain, remaining tool life |
+| `action_catalog` | `code` PK, `name`, `action_type` enum, `description`, `parts_cost_eur`, `labor_hours`, `downtime_hours`, `productivity_loss_hours`, `effectiveness` jsonb, `applicability` jsonb, `active` bool | Seeded from §5.2. `action_type`: `immediate`, `preventive`, `parameter`, `planning`, `monitoring` |
+| `recommendations` | `prediction_id` FK, `machine_id` FK, `action_code` FK, `priority` enum `P1–P4`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `deadline_at`, `rationale` text, `factors` jsonb, `is_primary` bool, `status` enum, `miss_count` int default 0, `decided_at` null, `decision_note` null, `updated_at` | `status`: `proposed`, `accepted`, `rejected`, `expired`, `done`. At most 1 open (`proposed`/`accepted`) per (machine, action) pair |
+| `technicians` | `name`, `specialization`, `email`, `active` | |
+| `work_orders` | `machine_id` FK, `recommendation_id` FK null, `technician_id` FK null, `action_code` FK, `kind` enum, `priority`, `status` enum, `planned_for` null, `started_at` null, `completed_at` null, `actual_cost_eur` null, `notes` null | `kind`: `preventive`, `corrective`, `inspection`, `parameter_change`. `status`: `new`, `planned`, `in_progress`, `done`, `cancelled` |
+| `machine_events` *(could)* | `machine_id`, `type` (`failure`), `mode`, `ts` | Only with `SIM_FAILURES=true` |
+
+**Seed** (Martin prepares the values, Samuel writes them into the seed script): 3 customers, 6 machines (`CNC-01` to `CNC-06`, a mix of criticality A/B/C and variants L/M/H), 3 technicians, the action catalog from §5.2.
+
+**Machine status** is derived from the highest priority of an open recommendation: P1 → `critical`, P2 → `warning`, P3 → `attention`, none/P4 → `ok`. A work order in `in_progress` with an action that requires downtime → `maintenance`. A simulated failure → `offline`.
+
+**Retention:** with 6 machines and a 5 s tick the simulator produces about 100 thousand readings per day. That is fine for the demo. Optionally add an endpoint or a job that deletes simulated readings older than 24 h (predictions with recommendations are not deleted). On a small managed database (§8.1) this retention job matters more.
+
+---
+
+## 3. REST API *(owner: Samuel; contract frozen on 6 Dec)*
+
+Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). Pagination `?limit=&offset=`. The frontend generates its TS types from `/openapi.json` (`npm run gen:api`).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | `{"status":"ok","db":true,"model_version":"..."}` |
+| GET | `/machines` | List of machines + latest reading, latest prediction, highest priority (for the dashboard) |
+| GET | `/machines/{id}` | Machine detail |
+| PATCH | `/machines/{id}` | Change `criticality`, `quality_variant`, `sim_scenario` (demo control) |
+| POST | `/machines/{id}/readings` | **Reading ingest** → store reading → prediction → prescription → store everything → return the prediction with recommendations |
+| GET | `/machines/{id}/readings?since=&limit=` | Time series for charts |
+| GET | `/machines/{id}/predictions?since=&limit=` | Probability history |
+| POST | `/machines/{id}/events` | *(could)* simulated failure |
+| POST | `/predict` | **What-if**: stateless prediction + recommendations, **stores nothing** |
+| GET | `/recommendations?status=&priority=&machine_id=` | List of recommendations |
+| POST | `/recommendations/{id}/accept` | Body: `{technician_id?, planned_for?, note?}` → creates a `work_order`, the recommendation moves to `accepted` |
+| POST | `/recommendations/{id}/reject` | Body: `{note}` (rationale required) |
+| GET / POST | `/work-orders` | List / manual creation of a work order |
+| PATCH | `/work-orders/{id}` | Change status, technician, date |
+| POST | `/work-orders/{id}/complete` | Body: `{actual_cost_eur?, notes?}` → `done`; recommendation → `done`; machine: `sim_scenario=normal`; if `action_code=TOOL_REPLACE`, then `tool_change_seq += 1` |
+| GET | `/actions` | Action catalog |
+| GET | `/technicians` | Technicians |
+| GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
+| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, sum of `risk_eur` of open recommendations, avoided loss (sum of `net_benefit_eur` of completed ones) |
+| GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
+
+### Example: `POST /api/v1/predict`
+
+Request:
+
+```json
+{
+  "machine_id": 3,
+  "quality_variant": "M",
+  "air_temp_k": 302.1,
+  "process_temp_k": 310.4,
+  "rotational_speed_rpm": 1310,
+  "torque_nm": 52.3,
+  "tool_wear_min": 140
+}
+```
+
+`machine_id` is optional. Without it, the context "criticality B, €150/h" is used.
+
+Response (probability values are illustrative):
+
+```json
+{
+  "model_version": "2026-12-09-rf-v1",
+  "failure_probability": 0.72,
+  "threshold": 0.30,
+  "is_failure_predicted": true,
+  "mode_probabilities": {"TWF": 0.02, "HDF": 0.68, "PWF": 0.03, "OSF": 0.05},
+  "derived": {"delta_t_k": 8.3, "power_w": 7175, "strain_min_nm": 7322, "tool_life_remaining_min": 60},
+  "top_factors": [
+    {"feature": "delta_t_k", "value": 8.3, "contribution": 0.31},
+    {"feature": "rotational_speed_rpm", "value": 1310, "contribution": 0.22},
+    {"feature": "torque_nm", "value": 52.3, "contribution": 0.07}
+  ],
+  "priority": "P2",
+  "recommendations": [
+    {
+      "action_code": "SPEED_ADJUST", "is_primary": true, "priority": "P2",
+      "risk_eur": 972.5, "action_cost_eur": 34.5, "net_benefit_eur": 495.6,
+      "deadline_at": "2026-12-10T18:00:00Z",
+      "rationale": "Failure probability 72 % (threshold 30 %), most likely a heat dissipation failure (HDF 68 %): the temperature difference of 8.3 K and the speed of 1,310 rpm are below the cooling limit. Expected loss without intervention: €973. Recommended: adjust the spindle speed (cost €35, no downtime, net benefit €496). Priority P2: carry out by the end of the shift."
+    },
+    {
+      "action_code": "COOLING_SERVICE", "is_primary": false, "priority": "P2",
+      "risk_eur": 972.5, "action_cost_eur": 382.5, "net_benefit_eur": 351.9,
+      "deadline_at": "2026-12-10T18:00:00Z",
+      "rationale": "Alternative: cooling service (€382, 1.5 h downtime, net benefit €352) fixes the cause permanently."
+    }
+  ]
+}
+```
+
+---
+
+## 4. Machine learning *(owner: Roman)*
+
+### 4.1 Data and cleaning
+
+Source: `data/raw/ai4i2020.csv` (UCI, CC BY 4.0, 10,000 × 14). Script `ml/src/clean.py` → `data/processed/ai4i_clean.parquet` + `ml/reports/cleaning.json` (what changed and how many rows).
+
+Column renaming: `Type` → `quality_variant`, `Air temperature [K]` → `air_temp_k`, `Process temperature [K]` → `process_temp_k`, `Rotational speed [rpm]` → `rotational_speed_rpm`, `Torque [Nm]` → `torque_nm`, `Tool wear [min]` → `tool_wear_min`, `Machine failure` → `failure`, modes in lowercase.
+
+Verified properties and decisions (verified on a copy of the dataset with 10,000 rows; to be repeated on the file from UCI):
+
+| Finding | Count | Decision |
+|---|---|---|
+| Missing values, duplicate rows | 0 / 0 | Verify with a test, change nothing |
+| The first column may have a BOM in the header (`﻿UDI`); the documentation calls it UID, the CSV has UDI | — | Read with `encoding="utf-8-sig"`; drop `UDI` and `Product ID` (identifiers, not features) |
+| Positive class `failure = 1` | 339 (3.39 %) | Strong imbalance → class weights, PR-AUC, cost-based threshold |
+| `failure = 1` but no mode | 9 | Binary model: keep (failure of unknown cause). Mode model: exclude |
+| `RNF = 1` but `failure = 0` | 18 | Contradicts the labeling. RNF is not modeled; zero out `rnf` in the clean data and document it |
+| Multiple modes at once | 24 | The multi-label model handles it without changes |
+| Counts do not match the text on UCI: TWF 46 (text: 120), RNF 19 (text: 5), L/M/H = 60/30/10 % (text: 50/30/20 %) | — | We work with the data; the difference is stated in the documentation |
+| HDF, PWF, OSF can be derived exactly from the rules in the dataset documentation | 115 / 95 / 98 | We **do not use the rules as features or labels**. They serve only as a check (SHAP should "discover" them) and in the simulator |
+
+### 4.2 Features (`backend/app/ml/features.py`)
+
+```python
+FEATURES_RAW = ["variant_code", "air_temp_k", "process_temp_k",
+                "rotational_speed_rpm", "torque_nm", "tool_wear_min"]
+FEATURES_DERIVED = ["delta_t_k",       # process_temp_k - air_temp_k
+                    "power_w",         # torque_nm * rotational_speed_rpm * 2π / 60
+                    "strain_min_nm"]   # tool_wear_min * torque_nm
+# variant_code: L=0, M=1, H=2
+def build_features(df: pd.DataFrame) -> pd.DataFrame: ...
+def derive(reading) -> dict: ...  # + tool_life_remaining_min = TOOL_LIFE_LIMIT_MIN - tool_wear_min
+```
+
+The function is used by both training and the API. A unit test checks the values on 3 hand-calculated rows.
+
+**Leakage:** the columns `twf…rnf` never enter the binary model as features.
+
+### 4.3 Models
+
+| Task | Target | Algorithms | Note |
+|---|---|---|---|
+| **Binary** (main, compared) | `failure` | **Random Forest** vs. **XGBoost**; logistic regression as the reference baseline; `DummyClassifier` to illustrate accuracy | `class_weight="balanced_subsample"` / `scale_pos_weight` |
+| **Modes** (for prescription) | `twf, hdf, pwf, osf` (multi-label) | Random Forest (native multi-output) or whichever of the pair wins | Output: `p_m` for each mode |
+| *Tool RUL (could)* | minutes until tool replacement/failure | regression, metric **MAE** | Only if time remains |
+
+Each algorithm is tried on two feature sets: `raw` and `raw + derived`. This shows the contribution of domain knowledge.
+
+### 4.4 Evaluation methodology
+
+1. Stratified 80/20 split (`random_state=42`). The test set is used for nothing except the final report.
+2. On the training set, 5-fold stratified CV: model selection, hyperparameter tuning (a small grid, not hours of tuning) and **out-of-fold probabilities for choosing the threshold**.
+3. Metrics: Precision, Recall, **F1** (positive class), **PR-AUC**, ROC-AUC, Accuracy (always together with the dummy baseline), balanced accuracy, confusion matrix; recall per mode; Brier score (calibration).
+4. **Cost-based threshold:** minimize `FN · C_FN + FP · C_FP`, where `C_FN` ⚙️ = €1,500 (average unplanned failure) and `C_FP` ⚙️ = €100 (unnecessary inspection). For perfectly calibrated probabilities the optimum is `C_FP / (C_FP + C_FN) ≈ 0.06`; in practice we determine it empirically from the OOF probabilities. If needed, calibrate (`CalibratedClassifierCV`, isotonic).
+5. SMOTE only as an optional comparison and strictly inside the CV folds (`imblearn.pipeline`), otherwise it causes leakage.
+
+**Indicative results** (quick check: 5-fold stratified CV, threshold 0.5, no tuning; XGBoost replaced by `HistGradientBoosting`). They serve to set expectations; the final numbers come from `train.py`.
+
+| Model | Features | Accuracy | Precision | Recall | F1 | PR-AUC |
+|---|---|---|---|---|---|---|
+| Dummy ("never failure") | — | 0.966 | — | 0 | 0 | — |
+| Logistic regression (balanced) | raw | 0.819 | 0.135 | 0.802 | 0.231 | 0.431 |
+| Random Forest | raw | 0.982 | 0.918 | 0.505 | 0.647 | 0.783 |
+| Gradient boosting | raw | 0.985 | 0.882 | 0.658 | 0.749 | 0.819 |
+| Random Forest | raw + derived | 0.992 | 0.975 | 0.794 | **0.874** | 0.891 |
+| Gradient boosting | raw + derived | 0.991 | 0.944 | 0.776 | 0.851 | 0.888 |
+
+What this implies for the documentation:
+
+- Accuracy is misleading: a model that never predicts a failure has 96.6 %.
+- **Derived features (ΔT, power, strain) raise the Random Forest F1 from 0.65 to 0.87.** This is the contribution of the domain expert.
+- The errors are almost entirely TWF: RF missed 43 of 46 tool wear failures, but only 8/115 HDF, 3/95 PWF, 7/98 OSF and all 9 failures without a mode. TWF is random in the data (tool replacement/failure somewhere between 200 and 240 min), which is why the tool-life rule in §5.4 handles it.
+- Threshold: at 0.3 the recall stays at 0.84 and precision at 0.88; at 0.1 the recall is 0.87, but precision drops to 0.57.
+
+### 4.5 Artifacts and deployment
+
+```text
+ml/artifacts/current/
+├── model_binary.joblib
+├── model_modes.joblib
+└── metadata.json
+ml/reports/
+├── metrics.json        # algorithm comparison, confusion matrices, PR curve points (for the frontend)
+├── eda.json            # data for the 2 required visualizations (for the frontend)
+└── figures/*.png       # images for the documentation
+```
+
+`metadata.json`:
+
+```json
+{
+  "version": "2026-12-09-rf-v1",
+  "trained_at": "2026-12-09T14:00:00Z",
+  "sklearn_version": "x.y.z",
+  "binary": {"algorithm": "RandomForestClassifier", "features": ["..."], "threshold": 0.30, "metrics": {"f1": 0.0, "pr_auc": 0.0}},
+  "modes":  {"algorithm": "RandomForestClassifier", "labels": ["TWF", "HDF", "PWF", "OSF"], "metrics": {"recall_per_mode": {}}},
+  "dataset": {"name": "AI4I 2020", "rows": 10000, "positives": 339}
+}
+```
+
+- The artifacts in `current/` are **committed** (target < 20 MB; for RF limit `max_depth` / `n_estimators`) so that `docker compose up` works from a clean clone without training.
+- At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it.
+- Training: `docker compose --profile train run --rm trainer`. It uses the same image as the API, hence the same library versions.
+- For the hosted deployment the artifacts are baked into the api image (§8), so no volume is needed on Azure.
+
+### 4.6 Explainability *(should)*
+
+SHAP `TreeExplainer` over the binary model → `top_factors` (the 3 features with the largest positive contribution). Computed only when `p ≥ threshold` and for `/predict`, not for every simulated reading. Fallback: global feature importance from the model.
+
+---
+
+## 5. Prescriptive maintenance *(owner: Martin)*
+
+Code: `backend/app/services/prescriptive/` (`engine.py`, `config.py`, `rationale.py`). Tests: `backend/tests/prescriptive/`.
+
+### 5.1 Factors
+
+The assignment requires at least 2 factors; we use all 4:
+
+| Factor | How it enters the decision |
+|---|---|
+| **Risk** | Expected loss `risk_m = p_m × C_fail(m)` for each mode, `p_m` comes from the mode model |
+| **Cost** | Action cost: parts + labor + downtime + productivity loss; compared with the avoided loss |
+| **Time** | Deadline by priority, downtime length in the action cost, remaining tool life |
+| **Priority** | Machine criticality A/B/C: determines the downtime cost per hour and escalation to P1 |
+
+### 5.2 Action catalog (seed) ⚙️
+
+Five action types (the assignment requires at least 3):
+
+| Code | Name | Type | Parts € | Labor h | Downtime h | Productivity loss h | Effectiveness (mode risk reduction) | Applicable if |
+|---|---|---|---|---|---|---|---|---|
+| `EMERGENCY_STOP` | Immediate stop and service intervention | immediate | 0 | 3 | 3 | 0 | all modes 0.99 | priority P1 only |
+| `TOOL_REPLACE` | Tool (milling cutter) replacement | preventive | 120 | 0.5 | 0.5 | 0 | TWF 0.95, OSF 0.80 | `tool_wear_min ≥ 60` |
+| `COOLING_SERVICE` | Cooling service (cleaning, fan, coolant) | preventive | 90 | 1.5 | 1.5 | 0 | HDF 0.90 | always |
+| `DRIVE_INSPECTION` | Spindle drive and wiring diagnostics | preventive | 150 | 2 | 2 | 0 | PWF 0.85 | always |
+| `SPEED_ADJUST` | Adjust spindle speed to the safe range | parameter | 0 | 0.1 | 0 | 0.2 | HDF 0.60, PWF 0.50 | always |
+| `LOAD_REDUCE` | Reduce load (feed, depth of cut) | parameter | 0 | 0.1 | 0 | 0.5 | OSF 0.70, PWF 0.50 | `torque_nm ≥ 45` |
+| `JOB_RESCHEDULE` | Move a demanding job to another machine | planning | 50 | 0 | 0 | 0.3 | OSF 0.60, PWF 0.40 | `tool_wear_min ≥ 100` |
+| `MONITOR` | Increased monitoring and a check at the next downtime | monitoring | 10 | 0.2 | 0 | 0 | — (fallback action) | if nothing else qualifies |
+
+### 5.3 Parameters ⚙️
+
+| Parameter | Value |
+|---|---|
+| `LABOR_RATE_EUR_H` | 45 |
+| Downtime cost per hour by criticality (in the DB on the machine) | A 250, B 150, C 80 |
+| Unplanned failure `C_fail(m) = repair_eur + downtime_h × downtime_hour_cost` | TWF €250 + 1 h; HDF €600 + 4 h; PWF €1,500 + 8 h; OSF €900 + 3 h |
+| `MIN_NET_BENEFIT_EUR` | 50 (a smaller benefit is not recommended) |
+| `TOOL_LIFE_LIMIT_MIN` | 200 (lower bound of the TWF window) |
+| `MAX_RECOMMENDATIONS` | 3 |
+| `EXPIRE_AFTER_MISSES` | 3 (after how many predictions without a need a proposed recommendation is withdrawn) |
+
+### 5.4 Algorithm
+
+```python
+def recommend(pred, reading, machine, catalog, cfg) -> list[Recommendation]:
+    p = pred.failure_probability
+    h = machine.hourly_downtime_cost_eur
+    life = cfg.TOOL_LIFE_LIMIT_MIN - reading.tool_wear_min
+
+    # 1) Risk per mode (€)
+    risk = {m: pred.mode_probabilities[m] * (REPAIR[m] + DOWNTIME_H[m] * h) for m in MODES}
+
+    # 2) Priority (risk + criticality + time)
+    if p >= 0.8 or (p >= 0.5 and machine.criticality == "A"): prio = "P1"   # within 1 h
+    elif p >= 0.5 or life <= 10:                                 prio = "P2"   # within 8 h (end of shift)
+    elif p >= pred.threshold or life <= 30:                      prio = "P3"   # within 72 h / next downtime
+    else:                                                        prio = "P4"   # monitor only
+
+    # 3) Evaluate actions (cost vs. avoided risk)
+    candidates = []
+    for a in catalog:
+        if a.code == "MONITOR" or not applicable(a, reading, prio):  # EMERGENCY_STOP only for P1
+            continue
+        cost = a.parts + a.labor_h * cfg.LABOR_RATE + (a.downtime_h + a.productivity_loss_h) * h
+        avoided = sum(a.effectiveness.get(m, 0) * risk[m] for m in MODES)
+        if avoided - cost >= cfg.MIN_NET_BENEFIT_EUR:
+            candidates.append((a, avoided - cost, cost))
+
+    # 4) Domain tool-life rule (hybrid; ML barely sees TWF)
+    if life <= 30 and not any(a.code == "TOOL_REPLACE" for a, *_ in candidates):
+        candidates.append(tool_replace_by_rule(...))
+
+    # 5) Fallback: there is risk but nothing pays off → monitor / inspection
+    if not candidates and prio != "P4":
+        candidates.append(monitor(...))
+
+    # 6) Sort by net benefit, first = primary, deadline by priority, rationale
+    return rank_and_explain(candidates, prio, ...)[: cfg.MAX_RECOMMENDATIONS]
+```
+
+The rationale (`rationale.py`) builds a sentence from a template: probability and threshold → most likely mode and the values that cause it (from `derived`) → expected loss → action, cost, downtime, net benefit → priority and deadline. For the tool-life rule: "The tool has run for 185 min, 15 min remain until the 200 min limit…".
+
+**Persistence (in the service layer, not in the engine):** for each (machine, action) pair there is at most 1 open recommendation. If the action is recommended again, the record is updated (a higher priority escalates, a lower one does not change it) and `miss_count = 0`. If it is not recommended, `miss_count += 1`; after `EXPIRE_AFTER_MISSES` a `proposed` recommendation moves to `expired`. An accepted (`accepted`) one is never changed automatically.
+
+### 5.5 Worked example (for the documentation)
+
+A machine with criticality B (€150/h), the reading from §3: `p = 0.72`, `p_HDF = 0.68`, `p_OSF = 0.05`, `p_PWF = 0.03`, `p_TWF = 0.02`.
+
+- `C_fail`: HDF 600 + 4·150 = €1,200; OSF €1,350; PWF €2,700; TWF €400
+- Risk: HDF €816, PWF €81, OSF €67.5, TWF €8 → total **€972.5**
+- Priority: `p ≥ 0.5`, criticality B → **P2** (within 8 h)
+- `SPEED_ADJUST`: cost 0.1·45 + 0.2·150 = €34.5; avoided 0.6·816 + 0.5·81 = €530.1 → **benefit €495.6** (primary)
+- `COOLING_SERVICE`: cost 90 + 1.5·45 + 1.5·150 = €382.5; avoided 0.9·816 = €734.4 → benefit €351.9 (alternative)
+- `LOAD_REDUCE`: benefit €8.25 < €50 → not recommended; `EMERGENCY_STOP` is not allowed (not P1)
+
+### 5.6 Validation scenarios (they become the pytest fixtures)
+
+The engine input is **given** probabilities, not model output, so the tests are deterministic. The values were verified with a calculation prototype.
+
+| # | Situation | Input | Expected priority | Expected primary → alternatives |
+|---|---|---|---|---|
+| S1 | Normal operation | B; p 0.02; modes ≤ 0.005; wear 50 | P4 | no recommendation |
+| S2 | Overheating | B; p 0.72; HDF 0.68; wear 140; torque 52.3 | P2 | `SPEED_ADJUST` → `COOLING_SERVICE` |
+| S3 | Overload | A; p 0.90; OSF 0.88, PWF 0.04; wear 175; torque 65 | P1 | `LOAD_REDUCE` (€957) → `TOOL_REPLACE` (€908) → `JOB_RESCHEDULE` (€802) |
+| S4 | Low power | C; p 0.85; PWF 0.84; wear 30; torque 10 | P1 | `EMERGENCY_STOP` (€1,414) → `DRIVE_INSPECTION` (€1,128) → `SPEED_ADJUST` (€884) |
+| S5 | Worn tool | B; p 0.06; TWF 0.04; wear 185; torque 35 | P3 | `TOOL_REPLACE` (by the tool-life rule) |
+| S6 | Failure of unknown cause | B; p 0.60; all modes ≤ 0.02; wear 90 | P2 | `MONITOR` (rationale: unknown mode → inspection) |
+
+Before the final version the domain expert checks whether the results make sense from a practical point of view. If not, they adjust the parameters and scenarios together.
+
+---
+
+## 6. Fleet simulator *(generator: Roman, runner: Samuel)*
+
+Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (loop, `httpx` HTTP client).
+
+**Cycle (every `SIM_TICK_SECONDS`):**
+
+1. Once every 5 cycles `GET /machines` → `sim_scenario`, `quality_variant`, `tool_change_seq` for each machine.
+2. If `tool_change_seq` has increased → tool wear of that machine = 0.
+3. For each machine generate a reading and `POST /machines/{id}/readings`.
+
+**Generator (normal mode)**, parameters correspond to AI4I (Roman verifies them on the data):
+
+- air: AR(1) around 300 K, `air = 300 + 0.995·(air − 300) + N(0; 0.2)` → standard deviation ≈ 2 K
+- process: `air + 10 + offset`, the offset is AR(1) with a standard deviation ≈ 1 K (in the data ΔT: mean 10.0, std 1.0)
+- torque: `N(40; 10)`, clipped to ≥ 3 Nm
+- speed: `1540 − 16·(torque − 40) + N(0; 80)` (in the data the speed–torque correlation is −0.875)
+- wear: `+ {L: 2, M: 3, H: 5} × SIM_WEAR_SCALE` per cycle
+- start: random wear 0–150 min so the machines are not synchronized
+
+**Scenarios** (switched via `PATCH /machines/{id}` or from the UI):
+
+| Scenario | Modification | Expected mode |
+|---|---|---|
+| `overheat` | air rises towards 303–304 K, ΔT ≈ 8.0–8.5 K, speed ≈ 1,250–1,350 | HDF |
+| `overload` | torque `N(60; 5)` | OSF (strain grows), possibly PWF |
+| `power` | torque ≈ 70 Nm and speed ≈ 1,450 (power > 9,000 W), or torque ≈ 10 Nm (power < 3,500 W) | PWF |
+| `wear` | `SIM_WEAR_SCALE × 10` | TWF (tool-life rule), later OSF |
+
+**Simulated failures** *(could, `SIM_FAILURES=true`):* the AI4I rules are applied to the generated reading (HDF: ΔT < 8.6 K and speed < 1,380; PWF: power < 3,500 W or > 9,000 W; OSF: strain > 11,000/12,000/13,000 for L/M/H; TWF: wear reaches a random limit of 200–240) → `POST /machines/{id}/events` → machine `offline` + corrective P1 work order.
+
+---
+
+## 7. Frontend *(owner: Jakub)*
+
+Stack: Vite + React + TypeScript (strict), React Router, TanStack Query (polling `refetchInterval: 5000` on the dashboard and in the detail), Recharts (charts), Tailwind CSS + shadcn/ui, `@react-three/fiber` + `@react-three/drei` (3D twin), `openapi-typescript` (types from the API).
+
+| Path | Screen | Content |
+|---|---|---|
+| `/` | Fleet overview | KPI tiles (machines by status, open P1/P2, risk €, avoided loss €); machine cards: status color, probability, primary recommendation |
+| `/machines/:id` | Machine detail | Tabs: **Telemetry** (4 charts + probability over time with a threshold line), **Recommendations** (accept/reject), **Digital twin**, **Work order history**; simulator scenario switch |
+| `/recommendations` | Recommendations | Table with priority and status filters; detail with the rationale and a factor breakdown (risk, cost, benefit, deadline) |
+| `/work-orders` | Work orders | Table or kanban by status; technician assignment, completion |
+| `/what-if` | What-if simulator | Sliders for the 6 inputs + machine selection → `POST /predict` (debounce 300 ms) → probability gauge, modes, recommendations, 2D/3D twin; marked limits (ΔT 8.6 K, speed 1,380, power 3,500 / 9,000 W) |
+| `/models` | Models & data | 2 required visualizations (from `/analytics/dataset`), algorithm comparison table, confusion matrix, PR curve, active model and threshold |
+| `/actions` | Action catalog | Read-only |
+
+**3D digital twin** (timebox 2 days, fallback 2D SVG): a procedural model made of primitives (bed, table, column, spindle head, tool). No external 3D models.
+
+- tool color: green → red according to `tool_wear_min / 200`
+- spindle emissive glow: according to ΔT and process temperature
+- tool rotation speed: proportional to the rotational speed (scaled)
+- for P1/P2 a pulsing red ring + labels via `<Html>` from drei
+
+States of every screen: loading, error (with a *Retry* button), empty data.
+
+---
+
+## 8. Docker and configuration *(owner: Samuel)*
+
+- `backend/Dockerfile`, multi-stage: `base` (python:3.12-slim + `requirements.txt` + `requirements-dev.txt` with pytest, ruff, httpx) → `api` (code, model artifacts, `entrypoint.sh`: `alembic upgrade head` → seed if the DB is empty → `exec "$@"`) → `trainer` (+ `requirements-ml.txt`: matplotlib, seaborn, jupyter). `xgboost` and `shap` belong in `requirements.txt` because the API needs them too (loading the XGB model, `top_factors`).
+- **Model artifacts are baked into the api image** (`COPY ml/artifacts/current /models/current`), so the image runs unchanged both locally and on Azure. As a consequence the backend image build context is the **repo root** (`context: .`, `dockerfile: backend/Dockerfile`). `docker-compose.dev.yml` may keep a bind mount of `ml/artifacts/current` over `/models/current` so a freshly trained model is picked up without a rebuild.
+- `frontend/Dockerfile`: `node:lts-alpine` build → `nginx:alpine`. The nginx config is an envsubst template (`templates/default.conf.template` of the official nginx image): SPA fallback + proxy `/api/` → `${API_UPSTREAM}/api/`. The proxy target comes from `API_UPSTREAM` (default `http://api:8000`).
+- `docker-compose.yml` (demo) + `docker-compose.dev.yml` (API hot reload; the frontend runs natively via `npm run dev`).
+
+| Variable | Default | Description |
+|---|---|---|
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `cnc` / `cnc` / *(from .env)* | DB |
+| `DATABASE_URL` | *(composed from `POSTGRES_*`)* | Optional direct override of the DB connection string; takes precedence over `POSTGRES_*`. Required on Azure, with `?sslmode=require` |
+| `DB_PORT` / `API_PORT` / `WEB_PORT` | 5433 / 8000 / 8080 | Ports on the host |
+| `API_UPSTREAM` | `http://api:8000` | web only: nginx proxy target for `/api/`. On Azure the internal FQDN of the `api` app |
+| `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
+| `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
+| `SIM_ENABLED` | `true` | Enable the simulator |
+| `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |
+| `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
+| `SIM_FAILURES` | `false` | Simulated failures (could) |
+| `LOG_LEVEL` | `info` | |
+
+Python libraries are pinned to exact versions (`==`) in `backend/requirements*.txt`, especially `scikit-learn`, `xgboost` and `numpy`, because loading the model depends on them.
+
+### 8.1 Azure deployment *(owner: Samuel)*
+
+Local development stays on Docker Compose; the hosted deployment runs on Azure. Rationale and rejected alternatives are in [ADR 0004](adr/0004-azure-deployment.md) (status: proposed).
+
+**Services:**
+
+| Azure service | Purpose |
+|---|---|
+| Azure Container Apps (one Consumption environment) | Runs the application containers |
+| Azure Database for PostgreSQL – Flexible Server | Managed database: PostgreSQL 16, Burstable B1ms, 32 GB. TLS is required, so `DATABASE_URL` carries `?sslmode=require`; the firewall allows Azure services. The server is stopped when not in use |
+| Azure Container Registry (Basic) | Stores the images |
+
+**Which container runs where:**
+
+| Container App | Image | Ingress | Notes |
+|---|---|---|---|
+| `web` | `frontend/Dockerfile` (nginx + built SPA) | external, HTTPS, port 80 | `API_UPSTREAM` = internal FQDN of the `api` app |
+| `api` | `backend/Dockerfile`, target `api` | external, port 8000 (Swagger for the demo) | Min replicas 1 during the demo period. The entrypoint still runs `alembic upgrade head` + seed |
+| `simulator` | same backend image, command `python -m app.sim.runner` | none | Exactly 1 replica; `API_URL` points to the `api` app. On Azure use `SIM_TICK_SECONDS=15` and stop it (scale to 0 or `SIM_ENABLED=false`) when not demoing |
+
+`trainer` is **not deployed**. Training stays local (`docker compose --profile train run --rm trainer`) and the artifacts are committed in `ml/artifacts/current/`.
+
+**Model:** the artifacts are baked into the api image (§8), so no volume is needed. Fallback if the artifacts grow too big: an Azure Files volume mounted at `/models/current`.
+
+**Secrets:** the DB password / `DATABASE_URL` live only as Container Apps secrets, never in the repository.
+
+**CD:** the GitHub Actions workflow `.github/workflows/deploy.yml` (manual `workflow_dispatch`, later also on push to `main`): build → push to ACR → `az containerapp update`. Authentication uses an OIDC federated credential, so there is no long-lived secret in GitHub.
+
+**Provisioning:** the idempotent az CLI script `infra/azure/deploy.sh` + `infra/azure/README.md` (resource group `rg-cnc-servis`, region West Europe or whichever the subscription allows).
+
+**Cost and cleanup:** the subscription is Azure for Students credit. Rough monthly cost: PostgreSQL B1ms ≈ $13–15, ACR Basic ≈ $5, Container Apps mostly within the monthly free grant. Stop the PostgreSQL server and the simulator when not demoing, and delete the resource group after grading.
+
+**Consequences:** CORS is unnecessary in production because `web` proxies `/api` (same origin); DB retention (§2) matters more because of the simulator volume on a small server; the clean-clone test (§9) also includes an Azure deploy; the demo can run from the public URL, with local Docker Compose as a backup.
+
+---
+
+## 9. Testing
+
+| Level | What | Where | Who |
+|---|---|---|---|
+| Unit | `features.py` (hand-calculated rows), prescriptive engine (S1–S6), simulator generator (ranges, scenarios move the values in the right direction) | `backend/tests/` | Roman, Martin |
+| API | Ingest → prediction → recommendation → accept → work order → complete → `tool_change_seq` | `backend/tests/api/` (TestClient + Postgres in CI) | Samuel |
+| ML | The artifact loads, the prediction has the correct shape, `metadata.json` is valid | `backend/tests/ml/` | Roman |
+| Frontend | `tsc --noEmit`, ESLint, build; optionally Vitest for utilities | CI | Jakub |
+| E2E (manual) | Demo scenario from PLAN §8 on a clean clone, locally and on Azure | Thu 17 Dec | everyone |
