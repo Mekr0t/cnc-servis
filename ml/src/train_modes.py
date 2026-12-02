@@ -79,8 +79,8 @@ NOTE = (
 )
 
 
-def make_model(params: dict[str, Any]) -> RandomForestClassifier:
-    return RandomForestClassifier(**params, random_state=RANDOM_STATE, n_jobs=-1)
+def make_model(params: dict[str, Any], n_jobs: int) -> RandomForestClassifier:
+    return RandomForestClassifier(**params, random_state=RANDOM_STATE, n_jobs=n_jobs)
 
 
 def drop_unlabelled_failures(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
@@ -162,10 +162,11 @@ def oof_proba(
     y: np.ndarray,
     cv: StratifiedKFold,
     strat: np.ndarray,
+    n_jobs: int,
 ) -> np.ndarray:
     out = np.zeros(y.shape, dtype=float)
     for tr, va in cv.split(x, strat):
-        model = make_model(params).fit(x.iloc[tr], y[tr])
+        model = make_model(params, n_jobs).fit(x.iloc[tr], y[tr])
         out[va] = proba_matrix(model, x.iloc[va])
     return out
 
@@ -197,6 +198,8 @@ def train_modes(
 ) -> dict[str, Any]:
     """Fit the mode model and return the ``modes`` block of metrics.json."""
     n_splits = 3 if quick else 5
+    # Single-threaded in quick runs for bit-identical results (see train.compare).
+    n_jobs = 1 if quick else -1
     grid = QUICK_GRID if quick else GRID
     feats = build_features(df)[FEATURE_COLUMNS]
     assert not set(feats.columns) & set(LEAKAGE_COLUMNS), "leakage in features"
@@ -212,7 +215,7 @@ def train_modes(
     results: list[dict[str, Any]] = []
     for values in itertools.product(*grid.values()):
         params = dict(zip(keys, values, strict=True))
-        oof = oof_proba(params, x_train, y_train, cv, strat)
+        oof = oof_proba(params, x_train, y_train, cv, strat, n_jobs)
         results.append({"params": params, "oof": oof, "score": macro_ap(y_train, oof)})
 
     best = max(results, key=lambda r: r["score"])  # max keeps the first on ties
@@ -221,7 +224,7 @@ def train_modes(
     weighted = [r for r in results if r["params"]["class_weight"] is not None]
     best_w = max(weighted, key=lambda r: r["score"])
 
-    model = make_model(best["params"]).fit(x_train, y_train)
+    model = make_model(best["params"], n_jobs).fit(x_train, y_train)
     test_proba = proba_matrix(model, x_test)
     buf = io.BytesIO()
     joblib.dump(model, buf)
