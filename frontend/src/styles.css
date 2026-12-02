@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #235a63;
+  --color-primary-foreground: #fff;
+  --color-background: #f4f6f7;
+  --color-foreground: #18272c;
+  --color-muted-foreground: #50636a;
+  --color-border: #cdd8dc;
+  --color-ring: #126579;
+  --color-rail: #17323a;
+  --color-rail-text: #e6f0f2;
+  --color-rail-selected: #2a4c55;
+  --font-sans: "Segoe UI", "Helvetica Neue", sans-serif;
+}
+
+body { background: var(--color-background); color: var(--color-foreground); }
+:focus-visible { outline: 3px solid var(--color-ring); outline-offset: 3px; }
+
+.shell { display: grid; grid-template-rows: auto 1fr; min-height: 100dvh; }
+.skip-link { position: absolute; z-index: 1; left: 1rem; top: 1rem; padding: .65rem 1rem; background: white; }
+.skip-link:not(:focus) { clip-path: inset(50%); }
+.rail { background: var(--color-rail); color: var(--color-rail-text); padding: 1rem; }
+.rail :focus-visible { outline-color: #9adde9; }
+.brand { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; margin-bottom: .75rem; font-size: 1.2rem; font-weight: 700; }
+.rail ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .25rem; }
+.rail nav a { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; padding: .5rem .75rem; border-inline-start: 3px solid transparent; }
+.rail nav a:hover, .rail nav a[aria-current="page"] { background: var(--color-rail-selected); }
+.rail nav a[aria-current="page"] { border-inline-start-color: #9adde9; font-weight: 650; }
+main { width: min(100%, 75rem); min-width: 0; padding: clamp(1.25rem, 5vw, 3.5rem); }
+.screen-title { border-block-end: 1px solid var(--color-border); padding-block-end: .85rem; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17; }
+.empty { padding-block: 1.4rem; color: var(--color-muted-foreground); }
+.connection { display: flex; align-items: start; flex-wrap: wrap; gap: .75rem; border: 1px solid var(--color-border); border-inline-start: 4px solid var(--color-primary); padding: 1rem; max-width: 38rem; background: white; }
+.connection h2 { font-weight: 650; }
+.connection p { color: var(--color-muted-foreground); }
+.connection button { margin-inline-start: auto; }
+.back { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; color: var(--color-primary); text-decoration: underline; }
+
+@media (min-width: 52rem) {
+  .shell { grid-template-columns: 15rem 1fr; grid-template-rows: 1fr; }
+  .rail { padding: 1.4rem 1rem; }
+  .brand { margin-bottom: 1.5rem; }
+  .rail ul { grid-template-columns: 1fr; }
+}
