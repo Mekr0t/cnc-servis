@@ -96,7 +96,9 @@ QUICK_GRIDS: dict[str, dict[str, list[Any]]] = {
 }
 
 
-def make_estimator(algorithm: str, scale_pos_weight: float) -> BaseEstimator:
+def make_estimator(
+    algorithm: str, scale_pos_weight: float, n_jobs: int
+) -> BaseEstimator:
     if algorithm == "logreg":
         return make_pipeline(
             StandardScaler(),
@@ -106,7 +108,9 @@ def make_estimator(algorithm: str, scale_pos_weight: float) -> BaseEstimator:
         )
     if algorithm == "random_forest":
         return RandomForestClassifier(
-            class_weight="balanced_subsample", random_state=RANDOM_STATE, n_jobs=-1
+            class_weight="balanced_subsample",
+            random_state=RANDOM_STATE,
+            n_jobs=n_jobs,
         )
     if algorithm == "xgboost":
         return XGBClassifier(
@@ -114,7 +118,7 @@ def make_estimator(algorithm: str, scale_pos_weight: float) -> BaseEstimator:
             eval_metric="aucpr",
             tree_method="hist",
             random_state=RANDOM_STATE,
-            n_jobs=-1,
+            n_jobs=n_jobs,
         )
     raise ValueError(f"unknown algorithm: {algorithm}")
 
@@ -141,6 +145,11 @@ def compare(
 ) -> tuple[dict[str, Any], pd.DataFrame, dict[str, Any]]:
     """Run the whole comparison. Returns (metrics, OOF frame, figure inputs)."""
     n_splits = 3 if quick else 5
+    # Quick runs (used by the reproducibility test) fit the estimators on one
+    # thread: with several threads the forest sums per-tree probabilities in a
+    # nondeterministic order, so the last float bits, and therefore PR-curve
+    # points and comparisons, can differ between runs. The full run keeps -1.
+    n_jobs = 1 if quick else -1
     grids = QUICK_GRIDS if quick else GRIDS
 
     feats_all = build_features(df)
@@ -175,7 +184,7 @@ def compare(
             est: BaseEstimator = DummyClassifier(strategy="most_frequent")
             best_params: dict[str, Any] = {}
         else:
-            base = make_estimator(algorithm, scale_pos_weight)
+            base = make_estimator(algorithm, scale_pos_weight, n_jobs=n_jobs)
             grid = GridSearchCV(
                 base,
                 grids[algorithm],
