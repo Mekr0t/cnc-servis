@@ -44,6 +44,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/fleet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Fleet indicators */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            machine_counts_by_status: {
+                                ok: number;
+                                attention: number;
+                                warning: number;
+                                critical: number;
+                                maintenance: number;
+                                offline: number;
+                            };
+                            open_recommendations_by_priority: {
+                                P1: number;
+                                P2: number;
+                                P3: number;
+                                P4: number;
+                            };
+                            risk_eur: number;
+                            avoided_loss_eur: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dashboard machine summaries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: number;
+                            code: string;
+                            customer_name: string;
+                            /** @enum {string} */
+                            status: "ok" | "attention" | "warning" | "critical" | "maintenance" | "offline";
+                            latest_prediction: {
+                                failure_probability: number;
+                            } | null;
+                            primary_recommendation: {
+                                action_name: string;
+                                /** @enum {string} */
+                                priority: "P1" | "P2" | "P3" | "P4";
+                            } | null;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
