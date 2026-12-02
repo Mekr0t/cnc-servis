@@ -56,6 +56,34 @@ def test_pipeline_quick(tmp_path: Path) -> None:
     assert (out / "oof_probabilities.parquet").exists()
     assert (out / "figures" / "04_pr_curves.png").exists()
     assert (out / "figures" / "05_confusion_matrices.png").exists()
+    assert (out / "figures" / "06_cost_vs_threshold.png").exists()
+    assert (out / "figures" / "07_calibration.png").exists()
+    oof = pd.read_parquet(out / "oof_probabilities.parquet")
+    assert f"proba_{m['winner']['name']}_calibrated" in oof.columns
+
+
+def test_threshold_block(tmp_path: Path) -> None:
+    m = run_once(tmp_path, "a")
+    th = m["threshold"]
+    assert 0 < th["value"] < 1
+    assert th["calibration"] in {"isotonic", "none"}
+    assert th["theoretical"] == pytest.approx(0.0625)
+    b = th["brier"]
+    assert set(b) == {
+        "oof_uncalibrated",
+        "oof_calibrated",
+        "test_uncalibrated",
+        "test_calibrated",
+    }
+    assert (th["calibration"] == "isotonic") == (
+        b["oof_calibrated"] < b["oof_uncalibrated"]
+    )
+    cost = th["expected_cost_eur"]
+    assert cost["at_threshold"] <= cost["at_0_5"]
+    assert len(th["curve"]) == 99
+    assert th["test"]["threshold"] == th["value"]
+    assert "recall_per_mode" in th["test"]
+    assert "provisional" not in m["threshold_note"]
 
 
 def test_reproducible(tmp_path: Path) -> None:
