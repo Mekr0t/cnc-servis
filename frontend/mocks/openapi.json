@@ -392,17 +392,44 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "proposed",
+                "accepted",
+                "rejected",
+                "expired",
+                "done"
+              ]
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "P1",
+                "P2",
+                "P3",
+                "P4"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "MachineRecommendation list",
+            "description": "DispatchRecommendation list",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/MachineRecommendation"
+                    "$ref": "#/components/schemas/DispatchRecommendation"
                   }
                 }
               }
@@ -425,14 +452,181 @@
         ],
         "responses": {
           "200": {
-            "description": "MachineWorkOrder list",
+            "description": "DispatchWorkOrder list",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/MachineWorkOrder"
+                    "$ref": "#/components/schemas/DispatchWorkOrder"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/technicians": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "DispatchTechnician list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DispatchTechnician"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recommendations/{id}/accept": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptRecommendation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of dispatcher action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchWorkOrder"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recommendations/{id}/reject": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRecommendation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of dispatcher action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchRecommendation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of dispatcher action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchWorkOrder"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/{id}/complete": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteWorkOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of dispatcher action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchWorkOrder"
                 }
               }
             }
@@ -702,6 +896,212 @@
           "planned_for",
           "completed_at"
         ]
+      },
+      "DispatchRecommendation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MachineRecommendation"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "risk_eur": {
+                "type": "number"
+              },
+              "action_cost_eur": {
+                "type": "number"
+              },
+              "net_benefit_eur": {
+                "type": "number"
+              },
+              "deadline_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "machine_code": {
+                "type": "string"
+              },
+              "decision_note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "factors": {
+                "type": "object",
+                "properties": {
+                  "downtime_hours": {
+                    "type": "number"
+                  },
+                  "criticality": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  }
+                },
+                "required": []
+              }
+            },
+            "required": [
+              "risk_eur",
+              "action_cost_eur",
+              "net_benefit_eur",
+              "deadline_at"
+            ]
+          }
+        ]
+      },
+      "DispatchWorkOrder": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MachineWorkOrder"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "technician_id": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "recommendation_id": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "machine_code": {
+                "type": "string"
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "technician_id"
+            ]
+          }
+        ]
+      },
+      "DispatchTechnician": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "AcceptRecommendation": {
+        "type": "object",
+        "properties": {
+          "technician_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "planned_for": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": []
+      },
+      "RejectRecommendation": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "UpdateWorkOrder": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "planned",
+              "in_progress",
+              "cancelled"
+            ]
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planned_for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "CompleteWorkOrder": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": []
       }
     }
   }

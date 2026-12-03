@@ -305,6 +305,8 @@ export interface paths {
             parameters: {
                 query?: {
                     machine_id?: number;
+                    status?: "proposed" | "accepted" | "rejected" | "expired" | "done";
+                    priority?: "P1" | "P2" | "P3" | "P4";
                 };
                 header?: never;
                 path?: never;
@@ -312,13 +314,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description MachineRecommendation list */
+                /** @description DispatchRecommendation list */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MachineRecommendation"][];
+                        "application/json": components["schemas"]["DispatchRecommendation"][];
                     };
                 };
             };
@@ -349,19 +351,226 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description MachineWorkOrder list */
+                /** @description DispatchWorkOrder list */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MachineWorkOrder"][];
+                        "application/json": components["schemas"]["DispatchWorkOrder"][];
                     };
                 };
             };
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/technicians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description DispatchTechnician list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DispatchTechnician"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recommendations/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AcceptRecommendation"];
+                };
+            };
+            responses: {
+                /** @description Result of dispatcher action */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DispatchWorkOrder"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recommendations/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RejectRecommendation"];
+                };
+            };
+            responses: {
+                /** @description Result of dispatcher action */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DispatchRecommendation"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateWorkOrder"];
+                };
+            };
+            responses: {
+                /** @description Result of dispatcher action */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DispatchWorkOrder"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompleteWorkOrder"];
+                };
+            };
+            responses: {
+                /** @description Result of dispatcher action */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DispatchWorkOrder"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -425,6 +634,46 @@ export interface components {
             status: "new" | "planned" | "in_progress" | "done" | "cancelled";
             planned_for: string | null;
             completed_at: string | null;
+        };
+        DispatchRecommendation: components["schemas"]["MachineRecommendation"] & {
+            risk_eur: number;
+            action_cost_eur: number;
+            net_benefit_eur: number;
+            deadline_at: string | null;
+            machine_code?: string;
+            decision_note?: string | null;
+            factors?: {
+                downtime_hours?: number;
+                /** @enum {string} */
+                criticality?: "A" | "B" | "C";
+            };
+        };
+        DispatchWorkOrder: components["schemas"]["MachineWorkOrder"] & {
+            technician_id: number | null;
+            recommendation_id?: number | null;
+            machine_code?: string;
+            notes?: string | null;
+        };
+        DispatchTechnician: {
+            id: number;
+            name: string;
+        };
+        AcceptRecommendation: {
+            technician_id?: number;
+            /** Format: date-time */
+            planned_for?: string;
+        };
+        RejectRecommendation: {
+            note: string;
+        };
+        UpdateWorkOrder: {
+            /** @enum {string} */
+            status?: "new" | "planned" | "in_progress" | "cancelled";
+            technician_id?: number | null;
+            planned_for?: string | null;
+        };
+        CompleteWorkOrder: {
+            notes?: string;
         };
     };
     responses: never;

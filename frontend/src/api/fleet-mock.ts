@@ -1,3 +1,4 @@
+import { sampleAvoidedLoss, sampleDispatchMachine } from './dispatch-mock';
 import type { FleetSnapshot, Machine } from './fleet';
 
 const baseMachines: Machine[] = [
@@ -24,7 +25,7 @@ const demoStartedAt = performance.now();
 
 export function getMockFleet(): FleetSnapshot {
   const phase = phases[Math.floor((performance.now() - demoStartedAt) / 5_000) % phases.length];
-  const machines: Machine[] = [
+  const seeds: Machine[] = [
     ...baseMachines,
     {
       id: 3, code: 'CNC-03', customer_name: 'Northline Parts', status: phase.status,
@@ -38,17 +39,30 @@ export function getMockFleet(): FleetSnapshot {
   const byPriority: FleetSnapshot['metrics']['open_recommendations_by_priority'] = {
     P1: 0, P2: 0, P3: 0, P4: 0,
   };
-  for (const machine of machines) {
-    byStatus[machine.status] += 1;
-    if (machine.primary_recommendation) byPriority[machine.primary_recommendation.priority] += 1;
-  }
+  let risk_eur = 0;
+  const machines = seeds.map((seed) => {
+    const dispatch = sampleDispatchMachine(seed.id);
+    if (dispatch) {
+      const { risk, priorities, ...snapshot } = dispatch;
+      risk_eur += risk;
+      byStatus[snapshot.status] += 1;
+      for (const priority of priorities) byPriority[priority] += 1;
+      return { ...seed, ...snapshot };
+    }
+    byStatus[seed.status] += 1;
+    if (seed.primary_recommendation) {
+      byPriority[seed.primary_recommendation.priority] += 1;
+      risk_eur += seed.id === 3 ? 973 : 447;
+    }
+    return seed;
+  });
   return {
     machines,
     metrics: {
       machine_counts_by_status: byStatus,
       open_recommendations_by_priority: byPriority,
-      risk_eur: 447 + (phase.recommendation ? 973 : 0),
-      avoided_loss_eur: 740,
+      risk_eur,
+      avoided_loss_eur: 740 + sampleAvoidedLoss(),
     },
   };
 }

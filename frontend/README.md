@@ -27,3 +27,11 @@ The fleet fixture proposes the payload shapes for `GET /api/v1/analytics/fleet` 
 Open a machine from the fleet or go to `/machines/3`. In the sample dashboard, the detail starts in Normal mode. Choose Overheat and apply it. The sample telemetry responds on the five-second refresh cycle, and the failure probability rises over about one minute. The demo scenario is held in memory while the application tab stays open.
 
 The machine detail fixture also covers the proposed detail, history, scenario and machine-filtered recommendation and work-order responses. Confirm their payloads against the live OpenAPI contract when the backend is available.
+
+## Dispatcher demo
+
+1. Open **Recommendations** and select **Reduce load** for CNC-05.
+2. Choose a technician and a planned time, accept the recommendation and follow the link to the new work order.
+3. Set the order to **In progress**, save the change and complete it. Return to the fleet and check that CNC-05 is now **OK**.
+
+A rejection needs a non-blank note. The sample workflow holds its changes in memory until the app reloads. Live mode uses the documented dispatcher endpoints. Confirm their fixture responses against the API when issue #21 is available.

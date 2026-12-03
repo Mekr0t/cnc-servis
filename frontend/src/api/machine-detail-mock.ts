@@ -1,4 +1,5 @@
 import { ApiError } from './client';
+import { sampleCompletionTime, sampleDispatchMachine, sampleOrders, sampleRecommendations } from './dispatch-mock';
 import type { MachineDetail, Prediction, Reading, Recommendation, Scenario, WorkOrder } from './machine-detail-contract';
 
 const interval = 5_000;
@@ -18,7 +19,13 @@ const profiles = {
 function history(id: number) {
   if (id < 1 || id > 6) throw new ApiError(404);
   const existing = changes.get(id);
-  if (existing) return existing;
+  if (existing) {
+    const completedAt = sampleCompletionTime(id);
+    if (completedAt !== undefined && completedAt > existing[existing.length - 1].at) {
+      existing.push({ scenario: 'normal', at: completedAt });
+    }
+    return existing;
+  }
   const initial: Array<{ scenario: Scenario; at: number }> = [{ scenario: 'normal', at: startupTime }];
   changes.set(id, initial);
   return initial;
@@ -64,7 +71,7 @@ export function getSampleMachine(id: number): MachineDetail {
   return {
     id, code: `CNC-${String(id).padStart(2, '0')}`,
     customer_name: [1, 2, 3].includes(id) ? 'Northline Parts' : 'Orion Toolworks',
-    status: probability >= 0.8 ? 'critical' : probability >= modelThreshold ? 'warning' : 'ok',
+    status: sampleDispatchMachine(id)?.status ?? (probability >= 0.8 ? 'critical' : probability >= modelThreshold ? 'warning' : 'ok'),
     sim_scenario: timeline[timeline.length - 1].scenario,
   };
 }
@@ -82,6 +89,7 @@ export function getSampleTelemetry(id: number, limit: number) {
 }
 
 export function getSampleRecommendations(id: number): Recommendation[] {
+  if (sampleDispatchMachine(id)) return sampleRecommendations().filter((item) => item.machine_id === id);
   const machine = getSampleMachine(id);
   if (machine.status !== 'warning' && machine.status !== 'critical') return [];
   const actions = {
@@ -100,11 +108,5 @@ export function getSampleRecommendations(id: number): Recommendation[] {
 
 export function getSampleWorkOrders(id: number): WorkOrder[] {
   history(id);
-  if (id !== 3) return [];
-  return [{
-    id: 17, machine_id: id, action_name: 'Inspect the cooling system', technician_name: 'Technician A',
-    priority: 'P2', status: 'done',
-    planned_for: new Date(startupTime - 86_400_000).toISOString(),
-    completed_at: new Date(startupTime - 82_800_000).toISOString(),
-  }];
+  return sampleOrders(id);
 }
