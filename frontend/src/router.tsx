@@ -12,10 +12,11 @@ const lazyDestinations = [
     lazy: async () => ({ Component: (await import('./components/work-orders-page')).WorkOrdersPage }) },
   { path: '/what-if', title: 'What-if simulator', icon: SlidersHorizontal,
     lazy: async () => ({ Component: (await import('./components/what-if-page')).WhatIfPage }) },
+  { path: '/models', title: 'Models & data', icon: BarChart3,
+    lazy: async () => ({ Component: (await import('./components/models-page')).ModelsPage }) },
 ];
 
 const destinations = [
-  { path: '/models', title: 'Models & data', icon: BarChart3, description: 'Dataset charts and model comparisons will appear here.' },
   { path: '/actions', title: 'Action catalog', icon: BookOpen, description: 'Available maintenance actions will appear here.' },
 ];
 
