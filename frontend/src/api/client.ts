@@ -17,11 +17,12 @@ export function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
   return requestJson(path, { signal });
 }
 
-function sendJson(method: 'PATCH' | 'POST', path: string, body: object): Promise<unknown> {
+function sendJson(method: 'PATCH' | 'POST', path: string, body: object, signal?: AbortSignal): Promise<unknown> {
   return requestJson(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   });
 }
 
@@ -29,6 +30,6 @@ export function patchJson(path: string, body: object): Promise<unknown> {
   return sendJson('PATCH', path, body);
 }
 
-export function postJson(path: string, body: object): Promise<unknown> {
-  return sendJson('POST', path, body);
+export function postJson(path: string, body: object, signal?: AbortSignal): Promise<unknown> {
+  return sendJson('POST', path, body, signal);
 }
