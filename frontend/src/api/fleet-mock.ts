@@ -1,9 +1,11 @@
 import { sampleAvoidedLoss, sampleDispatchMachine } from './dispatch-mock';
 import type { FleetSnapshot, Machine } from './fleet';
 
-const baseMachines: Machine[] = [
+type SeedMachine = Machine & { expectedLoss?: number };
+
+const baseMachines: SeedMachine[] = [
   { id: 5, code: 'CNC-05', customer_name: 'Orion Toolworks', status: 'critical',
-    latest_prediction: { failure_probability: 0.91 },
+    latest_prediction: { failure_probability: 0.91 }, expectedLoss: 447,
     primary_recommendation: { action_name: 'Reduce load', priority: 'P1' } },
   { id: 4, code: 'CNC-04', customer_name: 'Orion Toolworks', status: 'maintenance',
     latest_prediction: { failure_probability: 0.32 }, primary_recommendation: null },
@@ -25,12 +27,12 @@ const demoStartedAt = performance.now();
 
 export function getMockFleet(): FleetSnapshot {
   const phase = phases[Math.floor((performance.now() - demoStartedAt) / 5_000) % phases.length];
-  const seeds: Machine[] = [
+  const seeds: SeedMachine[] = [
     ...baseMachines,
     {
       id: 3, code: 'CNC-03', customer_name: 'Northline Parts', status: phase.status,
       latest_prediction: { failure_probability: phase.probability },
-      primary_recommendation: phase.recommendation,
+      primary_recommendation: phase.recommendation, expectedLoss: 973,
     },
   ];
   const byStatus: FleetSnapshot['metrics']['machine_counts_by_status'] = {
@@ -40,7 +42,7 @@ export function getMockFleet(): FleetSnapshot {
     P1: 0, P2: 0, P3: 0, P4: 0,
   };
   let risk_eur = 0;
-  const machines = seeds.map((seed) => {
+  const machines = seeds.map(({ expectedLoss, ...seed }) => {
     const dispatch = sampleDispatchMachine(seed.id);
     if (dispatch) {
       const { risk, priorities, ...snapshot } = dispatch;
@@ -52,7 +54,7 @@ export function getMockFleet(): FleetSnapshot {
     byStatus[seed.status] += 1;
     if (seed.primary_recommendation) {
       byPriority[seed.primary_recommendation.priority] += 1;
-      risk_eur += seed.id === 3 ? 973 : 447;
+      risk_eur += expectedLoss ?? 0;
     }
     return seed;
   });

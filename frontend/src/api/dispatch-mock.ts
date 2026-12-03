@@ -28,6 +28,7 @@ const recommendations = new Map<number, DispatchRecommendation>([
     factors: { criticality: 'B', downtime_hours: 1.5 } }],
 ]);
 
+const sampleActionsWithDowntime = new Set(['Replace the tool']);
 const workOrders = new Map<number, DispatchWorkOrder>([
   [17, { id: 17, machine_id: 3, machine_code: 'CNC-03', action_name: 'Inspect the cooling system',
     priority: 'P2', status: 'done', planned_for: atHours(-24), completed_at: atHours(-23),
@@ -82,7 +83,7 @@ export function acceptSampleRecommendation(id: number, input: AcceptInput): Disp
   };
   nextOrder += 1;
   workOrders.set(order.id, order);
-  recommendations.set(id, { ...rec, status: 'accepted' });
+  recommendations.set(id, { ...rec, status: 'accepted', decision_note: input.note?.trim() || null });
   touched.add(rec.machine_id);
   return order;
 }
@@ -104,9 +105,14 @@ export function updateSampleOrder(id: number, input: UpdateOrder): void {
 
 export function completeSampleOrder(id: number, input: CompleteInput): void {
   const order = getOpenOrder(id);
+  if (order.status !== 'in_progress') throw new ApiError(409);
+  if (input.actual_cost_eur !== undefined && (!Number.isFinite(input.actual_cost_eur) || input.actual_cost_eur < 0)) {
+    throw new ApiError(422);
+  }
   const time = Date.now();
   const rec = order.recommendation_id == null ? undefined : recommendations.get(order.recommendation_id);
-  workOrders.set(id, { ...order, status: 'done', completed_at: new Date(time).toISOString(), notes: input.notes });
+  workOrders.set(id, { ...order, status: 'done', completed_at: new Date(time).toISOString(),
+    notes: input.notes, actual_cost_eur: input.actual_cost_eur });
   if (rec) recommendations.set(rec.id, { ...rec, status: 'done' });
   completed.set(order.machine_id, time);
   touched.add(order.machine_id);
@@ -124,7 +130,7 @@ export function sampleDispatchMachine(id: number) {
   const downtime = sampleOrders(id).some((order) => {
     if (order.status !== 'in_progress') return false;
     const rec = order.recommendation_id == null ? undefined : recommendations.get(order.recommendation_id);
-    return order.id === 18 || (rec?.factors?.downtime_hours ?? 0) > 0;
+    return sampleActionsWithDowntime.has(order.action_name) || (rec?.factors?.downtime_hours ?? 0) > 0;
   });
   const severity = { P1: 'critical', P2: 'warning', P3: 'attention', P4: 'ok' } as const;
   const status: Machine['status'] = downtime ? 'maintenance' : lead ? severity[lead.priority] : 'ok';

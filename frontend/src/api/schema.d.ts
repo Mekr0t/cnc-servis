@@ -653,6 +653,7 @@ export interface components {
             recommendation_id?: number | null;
             machine_code?: string;
             notes?: string | null;
+            actual_cost_eur?: number | null;
         };
         DispatchTechnician: {
             id: number;
@@ -662,6 +663,7 @@ export interface components {
             technician_id?: number;
             /** Format: date-time */
             planned_for?: string;
+            note?: string;
         };
         RejectRecommendation: {
             note: string;
@@ -674,6 +676,7 @@ export interface components {
         };
         CompleteWorkOrder: {
             notes?: string;
+            actual_cost_eur?: number;
         };
     };
     responses: never;

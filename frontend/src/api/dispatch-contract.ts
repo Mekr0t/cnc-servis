@@ -62,11 +62,12 @@ export function isDispatchRecommendation(value: unknown): value is DispatchRecom
 
 export function isDispatchWorkOrder(value: unknown): value is DispatchWorkOrder {
   if (!record(value)) return false;
-  const { technician_id, recommendation_id, machine_code, notes } = value;
+  const { technician_id, recommendation_id, machine_code, notes, actual_cost_eur } = value;
   return isWorkOrder(value) && (technician_id === null || validId(technician_id))
     && (recommendation_id == null || validId(recommendation_id))
     && (machine_code === undefined || typeof machine_code === 'string')
-    && optionalText(notes);
+    && optionalText(notes)
+    && (actual_cost_eur == null || (finite(actual_cost_eur) && actual_cost_eur >= 0));
 }
 
 export function isTechnician(value: unknown): value is Technician {

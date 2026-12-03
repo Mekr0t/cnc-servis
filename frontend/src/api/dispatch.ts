@@ -64,7 +64,7 @@ export function useRecommendationDecision() {
       }
       const payload = __MOCK_API__ ? acceptSampleRecommendation(command.id, command.input)
         : await postJson(`/recommendations/${command.id}/accept`, command.input);
-      // The order was created even if the server responds without a work-order representation.
+      // Temporarily accept a work order, wrapper, or empty body until #21 pins the response.
       const nested = typeof payload === 'object' && payload !== null && 'work_order' in payload ? payload.work_order : payload;
       const orderId = typeof nested === 'object' && nested !== null && 'id' in nested
         && typeof nested.id === 'number' && Number.isSafeInteger(nested.id) && nested.id > 0 ? nested.id : undefined;

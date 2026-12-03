@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { editableOrderStatuses, isEditableOrderStatus, orderStatuses, type DispatchWorkOrder, type OrderChange } from '@/api/dispatch-contract';
+import { editableOrderStatuses, isEditableOrderStatus, orderStatuses, type DispatchWorkOrder, type OrderChange, type UpdateOrder } from '@/api/dispatch-contract';
 import { useDispatchOrders, useTechnicians, useWorkOrderChange } from '@/api/dispatch';
-import { asLocalInput, displayDate, formDate, optionalId } from '@/lib/dispatch-format';
+import { asLocalInput, displayDate, euros, formDate, optionalId } from '@/lib/dispatch-format';
 import { DispatchError, Priority, TechnicianField } from './dispatch-shared';
 import { Button } from './ui/button';
 
@@ -12,21 +12,41 @@ function WorkOrderDetail({ order, submit, busy, completed }: {
 }) {
   const editable = order.status !== 'done' && order.status !== 'cancelled' && !completed;
   const technicians = useTechnicians(editable);
+  const plannedInput = asLocalInput(order.planned_for);
+  const availableStatuses = order.status === 'new' ? ['new', 'planned', 'in_progress'] as const
+    : order.status === 'planned' ? ['planned', 'in_progress'] as const : ['in_progress'] as const;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const status = String(data.get('status') ?? '');
-    if (!isEditableOrderStatus(status)) return;
-    const planned_for = formDate(data, 'plannedFor') ?? null;
-    const technician_id = data.has('technician') ? optionalId(data.get('technician')) ?? null : undefined;
-    submit({ kind: 'update', id: order.id, input: { status, planned_for, technician_id } });
+    if (!isEditableOrderStatus(status) || !availableStatuses.some((value) => value === status)) return;
+
+    const input: UpdateOrder = {};
+    if (status !== order.status) input.status = status;
+    const planned = data.get('plannedFor');
+    if (typeof planned === 'string' && planned !== plannedInput) {
+      const date = formDate(data, 'plannedFor');
+      if (planned !== '' && date === undefined) return;
+      input.planned_for = date ?? null;
+    }
+    const technician = data.get('technician');
+    if (typeof technician === 'string') {
+      const id = optionalId(technician) ?? null;
+      if (id !== order.technician_id) input.technician_id = id;
+    }
+    if (Object.keys(input).length) submit({ kind: 'update', id: order.id, input });
   }
 
   function complete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const notes = String(new FormData(event.currentTarget).get('notes') ?? '').trim();
-    submit({ kind: 'complete', id: order.id, input: { notes: notes || undefined } });
+    if (order.status !== 'in_progress') return;
+    const data = new FormData(event.currentTarget);
+    const notes = String(data.get('notes') ?? '').trim();
+    const cost = data.get('actualCost');
+    const actual_cost_eur = typeof cost === 'string' && cost !== '' ? Number(cost) : undefined;
+    if (actual_cost_eur !== undefined && (!Number.isFinite(actual_cost_eur) || actual_cost_eur < 0)) return;
+    submit({ kind: 'complete', id: order.id, input: { actual_cost_eur, notes: notes || undefined } });
   }
 
   return (
@@ -37,6 +57,7 @@ function WorkOrderDetail({ order, submit, busy, completed }: {
       <dl className="dispatch-factors">
         <div><dt>Technician</dt><dd>{order.technician_name ?? 'Unassigned'}</dd></div>
         <div><dt>Planned for</dt><dd>{displayDate(order.planned_for)}</dd></div>
+        {order.actual_cost_eur != null && <div><dt>Actual cost</dt><dd>{euros.format(order.actual_cost_eur)}</dd></div>}
         {order.completed_at && <div><dt>Completed</dt><dd>{displayDate(order.completed_at)}</dd></div>}
       </dl>
       {order.notes && <p className="dispatch-rationale"><strong>Completion notes</strong> {order.notes}</p>}
@@ -51,25 +72,27 @@ function WorkOrderDetail({ order, submit, busy, completed }: {
                   items={technicians.data} unavailable={technicians.isError || technicians.isPending} />
                 <div><label htmlFor="order-status">Status</label>
                   <select id="order-status" name="status" defaultValue={order.status}>
-                    {Object.entries(editableOrderStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    {availableStatuses.map((status) => <option key={status} value={status}>{editableOrderStatuses[status]}</option>)}
                   </select></div>
                 <div><label htmlFor="order-planned">Planned for (optional)</label>
                   <input id="order-planned" name="plannedFor" type="datetime-local"
-                    defaultValue={asLocalInput(order.planned_for)} /></div>
+                    defaultValue={plannedInput} /></div>
               </div>
               {technicians.isPending && <p role="status">Loading technicians…</p>}
               {technicians.isError && <DispatchError message="Technicians could not be loaded." busy={technicians.isFetching} onRetry={() => void technicians.refetch()} />}
               <Button type="submit" className="dispatch-secondary">{busy ? 'Saving…' : 'Save changes'}</Button>
             </fieldset>
           </form>
-          <form className="dispatch-form" aria-label="Complete work order" onSubmit={complete}>
+          {order.status === 'in_progress' && <form className="dispatch-form" aria-label="Complete work order" onSubmit={complete}>
             <fieldset disabled={busy}>
               <legend>Complete order</legend>
+              <label htmlFor="work-order-cost">Actual cost in euros (optional)</label>
+              <input id="work-order-cost" name="actualCost" type="number" min="0" step="0.01" />
               <label htmlFor="work-order-notes">Completion notes (optional)</label>
               <textarea id="work-order-notes" name="notes" rows={2} />
               <Button type="submit">{busy ? 'Saving…' : 'Complete order'}</Button>
             </fieldset>
-          </form>
+          </form>}
         </>
       )}
     </section>
@@ -91,7 +114,8 @@ export function WorkOrdersPage() {
     <>
       <header className="screen-title"><h1>Work orders</h1>{__MOCK_API__ && <p className="fleet-source">Sample data</p>}</header>
       <div className="dispatch-filters"><div><label htmlFor="work-order-filter">Filter by status</label>
-        <select id="work-order-filter" value={filter} onChange={(event) => setFilter(event.target.value)}>
+        <select id="work-order-filter" value={filter} disabled={change.isPending}
+          onChange={(event) => { setFilter(event.target.value); change.reset(); }}>
           <option value="">All statuses</option>
           {Object.entries(orderStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></div></div>

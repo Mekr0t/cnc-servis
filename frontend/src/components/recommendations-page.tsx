@@ -19,7 +19,8 @@ function RecommendationDetail({ item, submit, busy, decided }: {
     const data = new FormData(event.currentTarget);
     const technician_id = optionalId(data.get('technician'));
     const planned_for = formDate(data, 'plannedFor');
-    submit({ kind: 'accept', id: item.id, input: { technician_id, planned_for } });
+    const note = String(data.get('note') ?? '').trim();
+    submit({ kind: 'accept', id: item.id, input: { technician_id, planned_for, note: note || undefined } });
   }
 
   function reject(event: FormEvent<HTMLFormElement>) {
@@ -59,6 +60,8 @@ function RecommendationDetail({ item, submit, busy, decided }: {
                 <div><label htmlFor="recommendation-date">Planned for (optional)</label>
                   <input id="recommendation-date" type="datetime-local" name="plannedFor" /></div>
               </div>
+              <label htmlFor="recommendation-accept-note">Acceptance note (optional)</label>
+              <textarea id="recommendation-accept-note" name="note" rows={2} />
               {technicians.isPending && <p role="status">Loading technicians…</p>}
               {technicians.isError && <DispatchError message="Technicians could not be loaded." busy={technicians.isFetching} onRetry={() => void technicians.refetch()} />}
               <Button type="submit">{busy ? 'Saving…' : 'Accept and create order'}</Button>
@@ -98,12 +101,14 @@ export function RecommendationsPage() {
       <header className="screen-title"><h1>Recommendations</h1>{__MOCK_API__ && <p className="fleet-source">Sample data</p>}</header>
       <div className="dispatch-filters" aria-label="Recommendation filters">
         <div><label htmlFor="recommendation-priority">Priority</label>
-          <select id="recommendation-priority" value={priority} onChange={(event) => setPriority(event.target.value)}>
+          <select id="recommendation-priority" value={priority} disabled={decision.isPending}
+            onChange={(event) => { setPriority(event.target.value); decision.reset(); }}>
             <option value="">All priorities</option>
             {Object.entries(priorityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></div>
         <div><label htmlFor="recommendation-status">Status</label>
-          <select id="recommendation-status" value={status} onChange={(event) => setStatus(event.target.value)}>
+          <select id="recommendation-status" value={status} disabled={decision.isPending}
+            onChange={(event) => { setStatus(event.target.value); decision.reset(); }}>
             <option value="">All statuses</option>
             {Object.entries(recommendationStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></div>

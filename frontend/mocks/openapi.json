@@ -1007,6 +1007,17 @@
                     "type": "null"
                   }
                 ]
+              },
+              "actual_cost_eur": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -1041,6 +1052,9 @@
           "planned_for": {
             "type": "string",
             "format": "date-time"
+          },
+          "note": {
+            "type": "string"
           }
         },
         "required": []
@@ -1099,6 +1113,10 @@
         "properties": {
           "notes": {
             "type": "string"
+          },
+          "actual_cost_eur": {
+            "type": "number",
+            "minimum": 0
           }
         },
         "required": []
