@@ -121,6 +121,18 @@ def test_round_trip(exported: Path) -> None:
     assert all(0.0 <= v <= 1.0 for r in modes for v in r.values())
 
 
+def test_input_ranges_exposed(exported: Path) -> None:
+    ranges = {"split": "train", "columns": {"torque_nm": {"min": 3.8, "max": 76.6}}}
+    _edit(exported, lambda m: m.update(input_ranges=ranges))
+    assert load_model_bundle(exported).input_ranges == ranges
+
+
+def test_input_ranges_absent_is_none(exported: Path) -> None:
+    bundle = load_model_bundle(exported)
+    assert "input_ranges" not in bundle.metadata
+    assert bundle.input_ranges is None
+
+
 def test_failure_probability_plain_estimator() -> None:
     x = build_features(_frame())
     y = (x["torque_nm"] > 45).astype(int)

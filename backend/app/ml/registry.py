@@ -33,6 +33,9 @@ class ModelBundle:
     binary_features: list[str]
     mode_features: list[str]
     metadata: dict[str, Any]
+    # Training min/max of the raw inputs (what-if slider bounds); None for
+    # metadata written before the field existed.
+    input_ranges: dict[str, Any] | None = None
 
 
 def _require(meta: dict[str, Any], path: str) -> Any:
@@ -137,4 +140,5 @@ def load_model_bundle(model_dir: Path) -> ModelBundle:
         binary_features=list(meta["binary"]["features"]),
         mode_features=list(meta["modes"]["features"]),
         metadata=meta,
+        input_ranges=meta.get("input_ranges"),
     )

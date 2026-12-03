@@ -34,6 +34,13 @@ def tiny_models(n: int = 200) -> tuple[Any, Any]:
 def fake_metrics() -> dict[str, Any]:
     return {
         "dataset": {"rows": 200, "positives": 17},
+        "input_ranges": {
+            "split": "train",
+            "columns": {
+                "air_temp_k": {"min": 295.3, "max": 304.5},
+                "tool_wear_min": {"min": 0, "max": 253},
+            },
+        },
         "winner": {"name": "random_forest_raw_derived"},
         "candidates": [
             {"name": "dummy", "features": ["air_temp_k"], "cv": {"pr_auc": 0.03}},
@@ -94,6 +101,7 @@ def test_files_and_metadata(tmp_path: Path) -> None:
     assert md["metrics"]["pr_auc_per_mode"]["PWF"] == 0.7
     assert md["metrics"]["top_mode_accuracy"] == 0.9688
     assert meta["dataset"] == {"name": "AI4I 2020", "rows": 200, "positives": 17}
+    assert meta["input_ranges"] == m["input_ranges"]
     assert meta["files"] == {
         ex.BINARY_FILE: (out / ex.BINARY_FILE).stat().st_size,
         ex.MODES_FILE: (out / ex.MODES_FILE).stat().st_size,
@@ -121,6 +129,42 @@ def test_feature_order_asserted(tmp_path: Path) -> None:
     m["modes"]["features"] = []
     with pytest.raises(ValueError, match="empty"):
         ex.export_artifacts(binary, modes, m, tmp_path, TRAINED_AT)
+
+
+def test_missing_input_ranges_raises(tmp_path: Path) -> None:
+    binary, modes = tiny_models()
+    m = fake_metrics()
+    del m["input_ranges"]
+    with pytest.raises(ValueError, match="input_ranges"):
+        ex.export_artifacts(binary, modes, m, tmp_path / "o", TRAINED_AT)
+    assert not (tmp_path / "o").exists()
+
+
+def test_input_ranges_use_train_split_only() -> None:
+    df = synthetic()
+    idx_train, idx_test = t.split_indices(df)
+    got = t.input_ranges(df, idx_train)
+    assert got["split"] == "train"
+    assert list(got["columns"]) == t.RANGE_COLUMNS
+    for col, rng in got["columns"].items():
+        assert rng == {
+            "min": df.loc[idx_train, col].min(),
+            "max": df.loc[idx_train, col].max(),
+        }
+    # make a test-only outlier: the ranges must ignore it
+    df2 = df.copy()
+    df2.loc[idx_test[0], "torque_nm"] = 1e6
+    assert t.input_ranges(df2, idx_train) == got
+    assert df2["torque_nm"].max() > got["columns"]["torque_nm"]["max"]
+
+
+def test_run_writes_input_ranges(tmp_path: Path) -> None:
+    metrics = _run(tmp_path, tmp_path / "art")
+    on_disk = json.loads((tmp_path / "rep" / "metrics.json").read_text("utf-8"))
+    assert on_disk["input_ranges"] == metrics["input_ranges"]
+    meta = json.loads((tmp_path / "art" / ex.METADATA_FILE).read_text("utf-8"))
+    assert meta["input_ranges"] == metrics["input_ranges"]
+    assert set(meta["input_ranges"]["columns"]) == set(t.RANGE_COLUMNS)
 
 
 def _run(tmp: Path, artifacts_dir: Path | None) -> dict[str, Any]:

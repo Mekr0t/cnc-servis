@@ -1722,7 +1722,32 @@
       "threshold": 0.5
     }
   },
-  "generated_at": "2026-12-02T19:23:45Z",
+  "generated_at": "2026-12-03T13:10:05Z",
+  "input_ranges": {
+    "columns": {
+      "air_temp_k": {
+        "max": 304.5,
+        "min": 295.3
+      },
+      "process_temp_k": {
+        "max": 313.8,
+        "min": 305.7
+      },
+      "rotational_speed_rpm": {
+        "max": 2886,
+        "min": 1168
+      },
+      "tool_wear_min": {
+        "max": 253,
+        "min": 0
+      },
+      "torque_nm": {
+        "max": 76.6,
+        "min": 3.8
+      }
+    },
+    "split": "train"
+  },
   "modes": {
     "algorithm": "random_forest (native multi-output)",
     "best_params": {

@@ -77,6 +77,8 @@ def build_metadata(
     thr = metrics["threshold"]
     test = thr["test"]
     modes = metrics["modes"]
+    if "input_ranges" not in metrics:
+        raise ValueError("metrics: missing required key 'input_ranges'")
     algo = estimator_name(binary_model)
     stamp = trained_at.astimezone(UTC)
     return {
@@ -120,6 +122,7 @@ def build_metadata(
             "rows": metrics["dataset"]["rows"],
             "positives": metrics["dataset"]["positives"],
         },
+        "input_ranges": metrics["input_ranges"],
         "files": files,
     }
 

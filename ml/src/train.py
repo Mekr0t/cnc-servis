@@ -276,6 +276,29 @@ def split_indices(df: pd.DataFrame) -> tuple[pd.Index, pd.Index]:
     return idx_train, idx_test
 
 
+RANGE_COLUMNS: list[str] = [
+    "air_temp_k",
+    "process_temp_k",
+    "rotational_speed_rpm",
+    "torque_nm",
+    "tool_wear_min",
+]
+
+
+def input_ranges(df: pd.DataFrame, idx_train: pd.Index) -> dict[str, Any]:
+    """Min/max of the raw numeric inputs over the training rows (K, rpm, Nm, min).
+
+    The frontend bounds the what-if sliders to this range (SPEC section 4.5).
+    """
+    train = df.loc[idx_train]
+    return {
+        "split": "train",
+        "columns": {
+            c: {"min": train[c].min(), "max": train[c].max()} for c in RANGE_COLUMNS
+        },
+    }
+
+
 def compare(
     df: pd.DataFrame, quick: bool = False
 ) -> tuple[dict[str, Any], pd.DataFrame, dict[str, Any], BaseEstimator]:
@@ -395,6 +418,7 @@ def compare(
             "train_rows": len(idx_train),
             "test_rows": len(idx_test),
         },
+        "input_ranges": input_ranges(df, idx_train),
         "cv": {"n_splits": n_splits, "scoring": SCORING},
         "threshold_note": THRESHOLD_NOTE,
         "candidates": candidates,
