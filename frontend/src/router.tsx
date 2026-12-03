@@ -26,7 +26,8 @@ export const router = createBrowserRouter([
       })),
       {
         path: '/machines/:id',
-        element: <Screen title="Machine detail" description="Telemetry and maintenance history will appear here." backToFleet />,
+        lazy: async () => ({ Component: (await import('./components/machine-detail')).MachineDetail }),
+        hydrateFallbackElement: <p className="empty" role="status">Loading machine…</p>,
       },
       {
         path: '*',

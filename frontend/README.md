@@ -21,3 +21,9 @@ docker build -t cnc-servis-web .
 The nginx image serves the SPA on port 80. Set `API_UPSTREAM` to the backend origin if it differs from `http://api:8000`. The root Compose file wires this up after the backend services are available.
 
 The fleet fixture proposes the payload shapes for `GET /api/v1/analytics/fleet` and `GET /api/v1/machines` from SPEC §3. Confirm these shapes with the live OpenAPI contract in issue #5 before using the dashboard against FastAPI.
+
+## Machine detail demo
+
+Open a machine from the fleet or go to `/machines/3`. In the sample dashboard, the detail starts in Normal mode. Choose Overheat and apply it. The sample telemetry responds on the five-second refresh cycle, and the failure probability rises over about one minute. The demo scenario is held in memory while the application tab stays open.
+
+The machine detail fixture also covers the proposed detail, history, scenario and machine-filtered recommendation and work-order responses. Confirm their payloads against the live OpenAPI contract when the backend is available.
