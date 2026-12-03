@@ -51,6 +51,7 @@ function sample(id: number, at: number) {
   const probability = blend('probability');
   const prediction: Prediction = {
     ts, failure_probability: probability, threshold: modelThreshold,
+    is_failure_predicted: probability >= modelThreshold,
     mode_probabilities: {
       HDF: scenario === 'overheat' ? probability * 0.94 : 0.03,
       PWF: scenario === 'power' ? probability * 0.97 : 0.03,

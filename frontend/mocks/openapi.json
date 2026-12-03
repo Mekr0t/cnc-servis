@@ -694,13 +694,13 @@
             "type": "number"
           },
           "rotational_speed_rpm": {
-            "type": "number"
+            "type": "integer"
           },
           "torque_nm": {
             "type": "number"
           },
           "tool_wear_min": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -765,13 +765,17 @@
                 "type": "null"
               }
             ]
+          },
+          "is_failure_predicted": {
+            "type": "boolean"
           }
         },
         "required": [
           "ts",
           "failure_probability",
           "threshold",
-          "mode_probabilities"
+          "mode_probabilities",
+          "is_failure_predicted"
         ]
       },
       "MachineRecommendation": {
@@ -809,12 +813,14 @@
           },
           "rationale": {
             "type": "string"
+          },
+          "action_code": {
+            "type": "string"
           }
         },
         "required": [
           "id",
           "machine_id",
-          "action_name",
           "priority",
           "status",
           "rationale"
@@ -884,13 +890,25 @@
                 "type": "null"
               }
             ]
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "machine_id",
-          "action_name",
-          "technician_name",
           "priority",
           "status",
           "planned_for",

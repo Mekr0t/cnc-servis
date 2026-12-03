@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getJson, patchJson } from './client';
+import { ApiError, getJson, patchJson } from './client';
 import { FLEET_REFRESH_MS } from './fleet';
 import {
   isDetail, isPrediction, isReading, isRecommendation, isWorkOrder,
@@ -12,6 +12,8 @@ import {
 export const MACHINE_HISTORY_LIMIT = 200;
 
 const polling = { refetchInterval: FLEET_REFRESH_MS, staleTime: FLEET_REFRESH_MS, retry: 1 };
+
+const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 const detailKey = (id: number) => ['machine', id] as const;
 const telemetryKey = (id: number) => [...detailKey(id), 'telemetry'] as const;
@@ -36,7 +38,8 @@ export function useMachine(id: number) {
     ...polling, queryKey: detailKey(id),
     queryFn: async ({ signal }) => __MOCK_API__ ? getSampleMachine(id)
       : readDetail(await getJson(`/machines/${id}`, signal), id),
-    retry: (count, error) => count < 1 && !('status' in error && error.status === 404),
+    retry: (count, error) => count < 1 && !isNotFound(error),
+    refetchInterval: (query) => isNotFound(query.state.error) ? false : FLEET_REFRESH_MS,
   });
 }
 
@@ -71,7 +74,8 @@ export function useMachineWorkOrders(id: number) {
   return useQuery({
     ...polling, queryKey: [...detailKey(id), 'work-orders'],
     queryFn: async ({ signal }) => __MOCK_API__ ? getSampleWorkOrders(id)
-      : readList(await getJson(`/work-orders?machine_id=${id}`, signal), isWorkOrder)
+      // SPEC currently defines an unfiltered list. Confirm machine filtering and pagination in #21.
+      : readList(await getJson('/work-orders', signal), isWorkOrder)
         .filter((row) => row.machine_id === id),
   });
 }

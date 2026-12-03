@@ -76,7 +76,8 @@ export function acceptSampleRecommendation(id: number, input: AcceptInput): Disp
   const rec = getProposed(id);
   const technician_id = input.technician_id ?? null;
   const order: DispatchWorkOrder = {
-    id: nextOrder, machine_id: rec.machine_id, machine_code: rec.machine_code, action_name: rec.action_name,
+    id: nextOrder, machine_id: rec.machine_id, machine_code: rec.machine_code,
+    action_name: rec.action_name, action_code: rec.action_code,
     status: input.planned_for ? 'planned' : 'new', priority: rec.priority, technician_id,
     technician_name: technicianName(technician_id), planned_for: input.planned_for ?? null,
     completed_at: null, recommendation_id: rec.id,
@@ -130,7 +131,7 @@ export function sampleDispatchMachine(id: number) {
   const downtime = sampleOrders(id).some((order) => {
     if (order.status !== 'in_progress') return false;
     const rec = order.recommendation_id == null ? undefined : recommendations.get(order.recommendation_id);
-    return sampleActionsWithDowntime.has(order.action_name) || (rec?.factors?.downtime_hours ?? 0) > 0;
+    return sampleActionsWithDowntime.has(order.action_name ?? '') || (rec?.factors?.downtime_hours ?? 0) > 0;
   });
   const severity = { P1: 'critical', P2: 'warning', P3: 'attention', P4: 'ok' } as const;
   const status: Machine['status'] = downtime ? 'maintenance' : lead ? severity[lead.priority] : 'ok';
@@ -138,7 +139,7 @@ export function sampleDispatchMachine(id: number) {
   return {
     status,
     latest_prediction: { failure_probability },
-    primary_recommendation: lead ? { action_name: lead.action_name, priority: lead.priority } : null,
+    primary_recommendation: lead ? { action_name: lead.action_name || lead.action_code || 'Maintenance', priority: lead.priority } : null,
     risk: open.reduce((total, item) => total + item.risk_eur, 0),
     priorities: open.map((item) => item.priority),
   };

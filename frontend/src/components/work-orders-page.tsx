@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { editableOrderStatuses, isEditableOrderStatus, orderStatuses, type DispatchWorkOrder, type OrderChange, type UpdateOrder } from '@/api/dispatch-contract';
 import { useDispatchOrders, useTechnicians, useWorkOrderChange } from '@/api/dispatch';
-import { asLocalInput, displayDate, euros, formDate, optionalId } from '@/lib/dispatch-format';
+import { asLocalInput, displayDate, euros, formDate, optionalId, technicianLabel } from '@/lib/dispatch-format';
 import { DispatchError, Priority, TechnicianField } from './dispatch-shared';
 import { Button } from './ui/button';
 
@@ -51,11 +51,11 @@ function WorkOrderDetail({ order, submit, busy, completed }: {
 
   return (
     <section className="machine-panel dispatch-detail" aria-labelledby="order-title">
-      <h2 id="order-title">Order #{order.id} / {order.action_name}</h2>
+      <h2 id="order-title">Order #{order.id} / {order.action_name || order.action_code}</h2>
       <p className="machine-muted"><Link to={`/machines/${order.machine_id}`}>{order.machine_code ?? `Machine #${order.machine_id}`}</Link>
         {' '}/ <Priority value={order.priority} /> / {orderStatuses[order.status]}</p>
       <dl className="dispatch-factors">
-        <div><dt>Technician</dt><dd>{order.technician_name ?? 'Unassigned'}</dd></div>
+        <div><dt>Technician</dt><dd>{technicianLabel(order)}</dd></div>
         <div><dt>Planned for</dt><dd>{displayDate(order.planned_for)}</dd></div>
         {order.actual_cost_eur != null && <div><dt>Actual cost</dt><dd>{euros.format(order.actual_cost_eur)}</dd></div>}
         {order.completed_at && <div><dt>Completed</dt><dd>{displayDate(order.completed_at)}</dd></div>}
@@ -138,8 +138,8 @@ export function WorkOrdersPage() {
               <thead><tr>{['Order', 'Machine', 'Technician', 'Status'].map((col) => <th key={col} scope="col">{col}</th>)}</tr></thead>
               <tbody>{items?.map((item) => <tr key={item.id} data-selected={item.id === selected.id}>
                 <th scope="row"><button className="dispatch-select-row" type="button" aria-pressed={item.id === selected.id}
-                  disabled={change.isPending} onClick={() => { setSearch({ order: String(item.id) }); change.reset(); }}>#{item.id} {item.action_name}</button></th>
-                <td>{item.machine_code ?? `#${item.machine_id}`}</td><td>{item.technician_name ?? 'Unassigned'}</td>
+                  disabled={change.isPending} onClick={() => { setSearch({ order: String(item.id) }); change.reset(); }}>#{item.id} {item.action_name || item.action_code}</button></th>
+                <td>{item.machine_code ?? `#${item.machine_id}`}</td><td>{technicianLabel(item)}</td>
                 <td>{orderStatuses[item.status]}</td>
               </tr>)}</tbody>
             </table>

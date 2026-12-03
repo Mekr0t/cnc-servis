@@ -37,7 +37,7 @@ function RecommendationDetail({ item, submit, busy, decided }: {
 
   return (
     <section className="machine-panel dispatch-detail" aria-labelledby="recommendation-title">
-      <h2 id="recommendation-title">{item.action_name}</h2>
+      <h2 id="recommendation-title">{item.action_name || item.action_code}</h2>
       <p className="machine-muted"><Link to={`/machines/${item.machine_id}`}>{item.machine_code ?? `Machine #${item.machine_id}`}</Link>
         {' '}/ <Priority value={item.priority} /> / {recommendationStatuses[item.status]}</p>
       <p className="dispatch-rationale">{item.rationale}</p>
@@ -135,7 +135,7 @@ export function RecommendationsPage() {
               <tbody>{items?.map((item) => <tr key={item.id} data-selected={item.id === selected.id}>
                 <th scope="row">{item.machine_code ?? `#${item.machine_id}`}</th>
                 <td><button className="dispatch-select-row" type="button" aria-pressed={item.id === selected.id}
-                  disabled={decision.isPending} onClick={() => { setSelection(item.id); decision.reset(); }}>{item.action_name}</button></td>
+                  disabled={decision.isPending} onClick={() => { setSelection(item.id); decision.reset(); }}>{item.action_name || item.action_code}</button></td>
                 <td><Priority value={item.priority} /></td><td>{recommendationStatuses[item.status]}</td>
               </tr>)}</tbody>
             </table>

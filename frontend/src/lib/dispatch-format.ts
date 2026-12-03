@@ -24,3 +24,7 @@ export function optionalId(value: FormDataEntryValue | null): number | undefined
   const id = Number(value);
   return Number.isSafeInteger(id) ? id : undefined;
 }
+
+export function technicianLabel(order: { technician_id: number | null; technician_name?: string | null }): string {
+  return order.technician_name ?? (order.technician_id === null ? 'Unassigned' : `Technician #${order.technician_id}`);
+}

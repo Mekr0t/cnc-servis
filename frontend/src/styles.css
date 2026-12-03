@@ -173,6 +173,7 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
 .machine-prediction-value { font-size: 2.25rem; color: var(--color-primary); font-weight: 750; line-height: 1.15; }
 .machine-pairs > div { display: flex; justify-content: space-between; gap: .4rem; border-bottom: 1px solid var(--color-border); padding-block: .35rem; }
 .machine-pairs dd { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.machine-prediction .machine-pairs dd { white-space: normal; }
 .machine-data summary { cursor: pointer; min-height: 2.75rem; padding-block: .55rem; font-weight: 650; }
 .machine-table-wrap { overflow: auto; margin-block: .65rem; max-height: 24rem; }
 .machine-table-wrap table { width: 100%; text-align: start; }
