@@ -403,28 +403,32 @@ export interface components {
                 value: number;
                 contribution: number;
             }[] | null;
+            is_failure_predicted: boolean;
         };
         MachineRecommendation: {
             id: number;
             machine_id: number;
-            action_name: string;
+            action_name?: string;
             /** @enum {string} */
             priority: "P1" | "P2" | "P3" | "P4";
             /** @enum {string} */
             status: "proposed" | "accepted" | "rejected" | "expired" | "done";
             rationale: string;
+            action_code?: string;
         };
         MachineWorkOrder: {
             id: number;
             machine_id: number;
-            action_name: string;
-            technician_name: string | null;
+            action_name?: string;
+            technician_name?: string | null;
             /** @enum {string} */
             priority: "P1" | "P2" | "P3" | "P4";
             /** @enum {string} */
             status: "new" | "planned" | "in_progress" | "done" | "cancelled";
             planned_for: string | null;
             completed_at: string | null;
+            action_code?: string;
+            technician_id?: number | null;
         };
     };
     responses: never;

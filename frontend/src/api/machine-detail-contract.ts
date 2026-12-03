@@ -50,8 +50,8 @@ export function isDetail(value: unknown): value is MachineDetail {
 
 export function isReading(value: unknown): value is Reading {
   return record(value) && timestamp(value.ts)
-    && ['air_temp_k', 'process_temp_k', 'rotational_speed_rpm', 'torque_nm', 'tool_wear_min']
-      .every((key) => finite(value[key]));
+    && finite(value.air_temp_k) && finite(value.process_temp_k) && finite(value.torque_nm)
+    && Number.isSafeInteger(value.rotational_speed_rpm) && Number.isSafeInteger(value.tool_wear_min);
 }
 
 function isFactor(value: unknown): boolean {
@@ -61,22 +61,29 @@ function isFactor(value: unknown): boolean {
 
 export function isPrediction(value: unknown): value is Prediction {
   return record(value) && timestamp(value.ts) && fraction(value.failure_probability)
-    && fraction(value.threshold) && record(value.mode_probabilities)
+    && fraction(value.threshold) && typeof value.is_failure_predicted === 'boolean' && record(value.mode_probabilities)
     && Object.values(value.mode_probabilities).every(fraction)
     && (value.top_factors == null || (Array.isArray(value.top_factors) && value.top_factors.every(isFactor)));
 }
 
+function hasAction(value: Record<string, unknown>): boolean {
+  return (value.action_name === undefined || typeof value.action_name === 'string')
+    && (value.action_code === undefined || typeof value.action_code === 'string')
+    && Boolean(value.action_name || value.action_code);
+}
+
 export function isRecommendation(value: unknown): value is Recommendation {
-  return record(value) && id(value.id) && id(value.machine_id) && typeof value.action_name === 'string'
+  return record(value) && id(value.id) && id(value.machine_id) && hasAction(value)
     && oneOf(value.priority, priorities) && typeof value.rationale === 'string'
     && oneOf(value.status, ['proposed', 'accepted', 'rejected', 'expired', 'done']);
 }
 
 export function isWorkOrder(value: unknown): value is WorkOrder {
-  return record(value) && id(value.id) && id(value.machine_id) && typeof value.action_name === 'string'
+  return record(value) && id(value.id) && id(value.machine_id) && hasAction(value)
     && oneOf(value.priority, priorities)
     && oneOf(value.status, ['new', 'planned', 'in_progress', 'done', 'cancelled'])
-    && (value.technician_name === null || typeof value.technician_name === 'string')
+    && (value.technician_name == null || typeof value.technician_name === 'string')
+    && (value.technician_id == null || id(value.technician_id))
     && (value.planned_for === null || timestamp(value.planned_for))
     && (value.completed_at === null || timestamp(value.completed_at));
 }
