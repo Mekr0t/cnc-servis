@@ -577,6 +577,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/predict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["predict_what_if"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -682,6 +698,49 @@ export interface components {
             notes?: string;
             actual_cost_eur?: number;
         };
+        WhatIfInput: {
+            machine_id?: number;
+            /** @enum {string} */
+            quality_variant: "L" | "M" | "H";
+            air_temp_k: number;
+            process_temp_k: number;
+            rotational_speed_rpm: number;
+            torque_nm: number;
+            tool_wear_min: number;
+        };
+        WhatIfRecommendation: {
+            action_code: string;
+            is_primary: boolean;
+            /** @enum {string} */
+            priority: "P1" | "P2" | "P3" | "P4";
+            risk_eur: number;
+            action_cost_eur: number;
+            net_benefit_eur: number;
+            deadline_at: string | null;
+            rationale: string;
+        };
+        WhatIfPrediction: {
+            model_version: string;
+            failure_probability: number;
+            threshold: number;
+            is_failure_predicted: boolean;
+            mode_probabilities: {
+                [key: string]: number;
+            };
+            derived: {
+                delta_t_k: number;
+                power_w: number;
+                strain_min_nm: number;
+                tool_life_remaining_min: number;
+            };
+            top_factors?: {
+                feature: string;
+                value: number;
+                contribution: number;
+            }[] | null;
+            priority?: ("P1" | "P2" | "P3" | "P4") | null;
+            recommendations: components["schemas"]["WhatIfRecommendation"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -690,4 +749,29 @@ export interface components {
     pathItems: never;
 }
 export type $defs = Record<string, never>;
-export type operations = Record<string, never>;
+export interface operations {
+    predict_what_if: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfInput"];
+            };
+        };
+        responses: {
+            /** @description Stateless prediction */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatIfPrediction"];
+                };
+            };
+        };
+    };
+}

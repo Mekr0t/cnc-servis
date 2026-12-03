@@ -35,3 +35,10 @@ The machine detail fixture also covers the proposed detail, history, scenario an
 3. Set the order to **In progress**, save the change and complete it. Return to the fleet and check that CNC-05 is now **OK**.
 
 A rejection needs a non-blank note. The sample workflow holds its changes in memory until the app reloads. Live mode uses the documented dispatcher endpoints. Confirm their fixture responses against the API when issue #21 is available.
+
+
+## What-if demo
+
+Open **What-if simulator** and leave the default context and inputs. The sample starts with a cooling recommendation. With spindle speed at 1,310 rpm, raise torque from 52.3 Nm to 70 Nm. Power crosses 9,000 W and the preview shows a higher failure probability and a spindle-drive recommendation. **Reset inputs** returns to the original scenario.
+
+Machine context is optional. The temperature controls use °C and the request uses K. Live mode sends only a stateless `POST /api/v1/predict` after 300 ms without input changes. The sample preview is illustrative. Verify model output and database non-persistence with the API in #18.
