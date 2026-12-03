@@ -660,6 +660,40 @@
           }
         }
       }
+    },
+    "/api/v1/models": {
+      "get": {
+        "operationId": "get_models",
+        "responses": {
+          "200": {
+            "description": "Analysis report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/dataset": {
+      "get": {
+        "operationId": "get_dataset_analysis",
+        "responses": {
+          "200": {
+            "description": "Analysis report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetAnalysis"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1371,6 +1405,497 @@
           "mode_probabilities",
           "derived",
           "recommendations"
+        ]
+      },
+      "DatasetPoint": {
+        "type": "object",
+        "properties": {
+          "rpm": {
+            "type": "number"
+          },
+          "torque": {
+            "type": "number"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "failure": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          }
+        },
+        "required": [
+          "rpm",
+          "torque",
+          "mode",
+          "failure"
+        ]
+      },
+      "DatasetAnalysis": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "object",
+            "properties": {
+              "rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failure_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failure_rate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "dummy_accuracy": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "rows",
+              "failure_count",
+              "failure_rate",
+              "dummy_accuracy"
+            ]
+          },
+          "class_distribution": {
+            "type": "object",
+            "properties": {
+              "classes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "failure": {
+                      "type": "integer",
+                      "enum": [
+                        0,
+                        1
+                      ]
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "percent": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "failure",
+                    "label",
+                    "percent"
+                  ]
+                }
+              },
+              "modes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "label",
+                    "mode"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "classes",
+              "modes"
+            ]
+          },
+          "mode_colors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "speed_torque": {
+            "type": "object",
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DatasetPoint"
+                }
+              },
+              "isolines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "power_w": {
+                      "type": "number"
+                    },
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rpm": {
+                            "type": "number"
+                          },
+                          "torque": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "rpm",
+                          "torque"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "power_w",
+                    "points"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "points",
+              "isolines"
+            ]
+          }
+        },
+        "required": [
+          "summary",
+          "class_distribution",
+          "mode_colors",
+          "speed_torque"
+        ]
+      },
+      "PrecisionRecallCurve": {
+        "type": "object",
+        "properties": {
+          "precision": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "recall": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "required": [
+          "precision",
+          "recall"
+        ]
+      },
+      "TestScores": {
+        "type": "object",
+        "properties": {
+          "accuracy": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "brier": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "f1": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "pr_auc": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "precision": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "recall": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "accuracy",
+          "brier",
+          "f1",
+          "pr_auc",
+          "precision",
+          "recall",
+          "threshold"
+        ]
+      },
+      "TestConfusion": {
+        "type": "object",
+        "properties": {
+          "tn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fp": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tp": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "tn",
+          "fp",
+          "fn",
+          "tp"
+        ]
+      },
+      "ModelCandidate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "feature_set": {
+            "type": "string"
+          },
+          "test": {
+            "$ref": "#/components/schemas/TestScores"
+          },
+          "pr_curve": {
+            "$ref": "#/components/schemas/PrecisionRecallCurve"
+          }
+        },
+        "required": [
+          "name",
+          "algorithm",
+          "feature_set",
+          "test",
+          "pr_curve"
+        ]
+      },
+      "ModelsReport": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "object",
+            "properties": {
+              "test_rows": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "test_rows"
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCandidate"
+            }
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "calibration": {
+                    "type": "string"
+                  },
+                  "c_fn_eur": {
+                    "type": "number"
+                  },
+                  "c_fp_eur": {
+                    "type": "number"
+                  },
+                  "test": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TestScores"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "confusion": {
+                            "$ref": "#/components/schemas/TestConfusion"
+                          }
+                        },
+                        "required": [
+                          "confusion"
+                        ]
+                      }
+                    ]
+                  },
+                  "pr_curve": {
+                    "$ref": "#/components/schemas/PrecisionRecallCurve"
+                  }
+                },
+                "required": [
+                  "value",
+                  "calibration",
+                  "c_fn_eur",
+                  "c_fp_eur",
+                  "test"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "active_model": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  },
+                  "algorithm": {
+                    "type": "string"
+                  },
+                  "threshold": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "version",
+                  "algorithm",
+                  "threshold"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modes": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "test": {
+                    "type": "object",
+                    "properties": {
+                      "threshold": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "per_mode": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "recall": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "support": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "recall",
+                            "support"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "threshold",
+                      "per_mode"
+                    ]
+                  }
+                },
+                "required": [
+                  "test"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "dataset",
+          "candidates",
+          "winner",
+          "threshold"
         ]
       }
     }
