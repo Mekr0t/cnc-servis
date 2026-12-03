@@ -121,3 +121,67 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
 .fleet-card-status { display: flex; flex-wrap: wrap; gap: .2rem .75rem; margin-block: .15rem; }
 .fleet-card-status span:first-child { color: var(--machine-state); font-weight: 700; }
 .fleet-card-link { margin-top: .35rem; color: var(--color-primary); font-size: .95rem; font-weight: 650; text-decoration: underline; }
+
+.machine-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem 2rem;
+}
+
+.machine-heading p { margin-top: .35rem; }
+.machine-scenario { max-width: 100%; }
+.machine-scenario label { display: block; font-weight: 650; margin-bottom: .35rem; }
+.machine-scenario-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
+.machine-scenario select {
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: .35rem .7rem;
+  border: 1px solid var(--color-border);
+  background: white;
+  border-radius: .25rem;
+}
+
+.machine-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .15rem 1rem;
+  margin-block: .6rem 1rem;
+  border-block-end: 1px solid var(--color-border);
+}
+
+.machine-views a { display: inline-flex; align-items: center; min-height: 2.75rem; border-block-end: 3px solid transparent; }
+.machine-views a[aria-current="page"] { border-color: var(--color-primary); color: var(--color-primary); font-weight: 700; }
+.machine-telemetry, .machine-charts { display: grid; min-width: 0; gap: .75rem; }
+.machine-telemetry > div { min-width: 0; }
+.machine-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); margin-block: .75rem; }
+
+.machine-chart, .machine-panel, .machine-data {
+  background: white;
+  border: 1px solid var(--color-border);
+  padding: .85rem;
+  min-width: 0;
+}
+
+.machine-chart figcaption, .machine-panel h2 { font-weight: 700; }
+.machine-chart figcaption span, .machine-chart-note, .machine-muted { color: var(--color-muted-foreground); }
+.machine-chart-note { padding-inline: .5rem; font-size: .88rem; }
+.machine-panel h2 { font-size: 1.15rem; margin-bottom: .65rem; }
+.machine-panel h3 { font-weight: 700; margin-block: .85rem .25rem; }
+.machine-prediction { align-self: start; }
+.machine-prediction-value { font-size: 2.25rem; color: var(--color-primary); font-weight: 750; line-height: 1.15; }
+.machine-pairs > div { display: flex; justify-content: space-between; gap: .4rem; border-bottom: 1px solid var(--color-border); padding-block: .35rem; }
+.machine-pairs dd { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.machine-prediction .machine-pairs dd { white-space: normal; }
+.machine-data summary { cursor: pointer; min-height: 2.75rem; padding-block: .55rem; font-weight: 650; }
+.machine-table-wrap { overflow: auto; margin-block: .65rem; max-height: 24rem; }
+.machine-table-wrap table { width: 100%; text-align: start; }
+.machine-table-wrap caption { text-align: left; font-weight: 700; margin-bottom: .35rem; }
+.machine-table-wrap th, .machine-table-wrap td { padding: .5rem; border-bottom: 1px solid var(--color-border); text-align: left; }
+.machine-table-wrap thead { position: sticky; top: 0; background: var(--color-background); }
+.machine-recommendations li + li { margin-top: 1rem; border-top: 1px solid var(--color-border); }
+
+@media (min-width: 68rem) {
+  .machine-telemetry { grid-template-columns: minmax(0, 1fr) minmax(15rem, 27%); }
+}
