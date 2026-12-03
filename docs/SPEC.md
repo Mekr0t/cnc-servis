@@ -83,8 +83,8 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/machines/{id}` | Machine detail |
 | PATCH | `/machines/{id}` | Change `criticality`, `quality_variant`, `sim_scenario` (demo control) |
 | POST | `/machines/{id}/readings` | **Reading ingest** → store reading → prediction → prescription → store everything → return the prediction with recommendations |
-| GET | `/machines/{id}/readings?since=&limit=` | Time series for charts |
-| GET | `/machines/{id}/predictions?since=&limit=` | Probability history |
+| GET | `/machines/{id}/readings?since=&limit=` | Time series for charts: the latest `limit` readings (default 200), after `since` if given, sorted by `ts` ascending |
+| GET | `/machines/{id}/predictions?since=&limit=` | Probability history: the latest `limit` predictions (default 200), after `since` if given, sorted by `ts` ascending; item format below |
 | POST | `/machines/{id}/events` | *(could)* simulated failure |
 | POST | `/predict` | **What-if**: stateless prediction + recommendations, **stores nothing** |
 | GET | `/recommendations?status=&priority=&machine_id=` | List of recommendations |
@@ -96,7 +96,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/actions` | Action catalog |
 | GET | `/technicians` | Technicians |
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
-| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, sum of `risk_eur` of open recommendations, avoided loss (sum of `net_benefit_eur` of completed ones) |
+| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
 
 ### Example: `POST /api/v1/predict`
@@ -149,6 +149,31 @@ Response (probability values are illustrative):
   ]
 }
 ```
+
+### Example: `GET /api/v1/machines/{id}/predictions` item
+
+One item per stored prediction. `ts` is the timestamp of the reading, `model_version` and `threshold` come from the model that made the prediction (`ml_models`), so old points keep the threshold they were judged by after a retrain.
+
+```json
+{
+  "id": 1842,
+  "reading_id": 1842,
+  "ts": "2026-12-10T10:42:05Z",
+  "model_version": "2026-12-09-rf-v1",
+  "failure_probability": 0.72,
+  "threshold": 0.30,
+  "is_failure_predicted": true,
+  "mode_probabilities": {"TWF": 0.02, "HDF": 0.68, "PWF": 0.03, "OSF": 0.05},
+  "derived": {"delta_t_k": 8.3, "power_w": 7175, "strain_min_nm": 7322, "tool_life_remaining_min": 60},
+  "top_factors": [
+    {"feature": "delta_t_k", "value": 8.3, "contribution": 0.31},
+    {"feature": "rotational_speed_rpm", "value": 1310, "contribution": 0.22},
+    {"feature": "torque_nm", "value": 52.3, "contribution": 0.07}
+  ]
+}
+```
+
+`top_factors` is filled only for predictions with `failure_probability >= threshold` (§4.6); below the threshold it is `null`, and the UI shows an empty state.
 
 ---
 
