@@ -11,7 +11,7 @@ made once, in ``train.split_indices``).
 Hyper-parameters are selected by macro average precision over the four modes on
 out-of-fold probabilities of the training set; the test set is only reported.
 Probabilities come from ``app.ml.inference.mode_probabilities``, the same code
-path the API uses. Nothing is written to ml/artifacts/ (export is a later step).
+path the API uses. Nothing is written to ml/artifacts/ here (see export.py).
 """
 
 from __future__ import annotations
@@ -195,8 +195,8 @@ def train_modes(
     idx_test: pd.Index,
     figures_dir: Path | None = None,
     quick: bool = False,
-) -> dict[str, Any]:
-    """Fit the mode model and return the ``modes`` block of metrics.json."""
+) -> tuple[dict[str, Any], RandomForestClassifier]:
+    """Fit the mode model; return the ``modes`` metrics block and the model."""
     n_splits = 3 if quick else 5
     # Single-threaded in quick runs for bit-identical results (see train.compare).
     n_jobs = 1 if quick else -1
@@ -238,7 +238,7 @@ def train_modes(
         supports = {lab: int(y_test[:, j].sum()) for j, lab in enumerate(MODE_LABELS)}
         plot_mode_pr_curves(curves, supports, figures_dir / "08_mode_pr_curves.png")
 
-    return {
+    block = {
         "algorithm": ALGORITHM,
         "labels": list(MODE_LABELS),
         "features": FEATURE_COLUMNS,
@@ -272,3 +272,4 @@ def train_modes(
         },
         "model_size_bytes": int(buf.getbuffer().nbytes),
     }
+    return block, model

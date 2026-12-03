@@ -33,7 +33,7 @@ python ml/src/clean.py        # once: creates data/processed/ai4i_clean.parquet
 python ml/src/train.py        # a few minutes; --quick = tiny grid, 3 folds
 ```
 
-Outputs (nothing is written to `artifacts/`):
+Outputs (nothing is written to `artifacts/` unless `--artifacts-dir` is given, see Export):
 
 - `reports/metrics.json`: CV (out-of-fold) and test metrics, recall per failure mode, PR-curve points, winner and selection rule
 - `reports/oof_probabilities.parquet`: out-of-fold probabilities per candidate, input for the cost-based threshold; the winner also has a `<winner>_calibrated` column
@@ -77,6 +77,21 @@ Top-mode accuracy (rows with exactly one true mode, argmax p_m is that mode): 0.
 ### Why TWF does not work out
 
 TWF has a test PR-AUC of 0.0635 and zero recall at 0.5 (out-of-fold: PR-AUC 0.1012, recall 0.0), while the other three modes are well detected. In the dataset a tool wear failure happens at a random wear between 200 and 240 min (SPEC section 4.4, ADR 0003), so apart from tool wear itself the readings carry almost no signal for it, and a forest cannot separate TWF rows from healthy rows with similar wear. TWF is therefore covered by the deterministic tool-life rule (tool wear against the limit in `features.py`), not by this model; its `p_TWF` should not be used on its own. With only 10 positives in the test set the TWF numbers are also noisy.
+
+## Export (AI-07)
+
+`train.py --artifacts-dir PATH` additionally writes `model_binary.joblib`, `model_modes.joblib` and `metadata.json` (format: SPEC section 4.5) into `PATH`. Without the flag nothing is exported, so a local run can never overwrite `ml/artifacts/current/` by accident. **Only the trainer container writes `ml/artifacts/current/`** (`docker compose --profile train run --rm trainer` passes `--artifacts-dir ml/artifacts/current`), so the artifacts match the library versions of the API image. Never train outside Docker into `artifacts/current/`.
+
+What is exported (`export.py`; all numbers in `metadata.json` are copied from the metrics, not recomputed):
+
+- **Binary model:** the winner fitted on the training split (the same 80 % the reported test metrics describe). If `threshold.calibration` is `isotonic`, it is the `CalibratedClassifierCV` fitted in `choose_threshold`, otherwise the plain estimator. Probabilities are used with `threshold` from `metadata.json`.
+- **Mode model:** the multi-output forest fitted in `train_modes`.
+- `metadata.json` also records the library versions (`sklearn_version` is checked by the API loader, which only warns on a mismatch) and the byte size of each file. The feature order is checked against the model's `feature_names_in_`.
+- Files are saved with `joblib.dump(..., compress=3)`; the export raises an error if the total exceeds 20 MB (`export.MAX_ARTIFACT_BYTES`).
+
+Sizes from a full run into a temporary directory (Python 3.12, scikit-learn 1.7.2): `model_binary.joblib` about 2.4 MB (isotonic-calibrated random forest), `model_modes.joblib` about 0.23 MB, `metadata.json` about 1.5 kB; about 2.6 MB in total (the exact byte counts vary slightly from run to run and are recorded in `metadata.json` `files`), well under 20 MB. The metrics from that run are identical to the committed `reports/metrics.json`.
+
+The API-side loader is `backend/app/ml/registry.py` (`load_model_bundle(model_dir)`); registering the model in the DB and `/health` are part of ARCH-06.
 
 ## Notes and rules
 

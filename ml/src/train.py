@@ -3,7 +3,8 @@
 data/processed/ai4i_clean.parquet -> ml/reports/metrics.json,
 ml/reports/oof_probabilities.parquet, ml/reports/figures/04_*.png, 05_*.png
 
-Writes nothing to ml/artifacts/ (export is a separate step). The algorithm
+Writes nothing to ml/artifacts/ unless --artifacts-dir is given (opt-in
+export, export.py). The algorithm
 comparison is made at threshold 0.5. For the winner, probability calibration
 (isotonic, kept only if it lowers the out-of-fold Brier score) and the
 cost-based decision threshold (threshold.py) are chosen on out-of-fold
@@ -45,6 +46,7 @@ from evaluate import (  # noqa: E402
     pr_curve_points,
     recall_per_mode,
 )
+from export import export_artifacts  # noqa: E402
 from sklearn.base import BaseEstimator, clone  # noqa: E402
 from sklearn.calibration import CalibratedClassifierCV  # noqa: E402
 from sklearn.dummy import DummyClassifier  # noqa: E402
@@ -183,12 +185,13 @@ def choose_threshold(
     test_proba: np.ndarray,
     cv: StratifiedKFold,
     n_splits: int,
-) -> tuple[dict[str, Any], np.ndarray, dict[str, Any]]:
+) -> tuple[dict[str, Any], np.ndarray, dict[str, Any], BaseEstimator]:
     """Calibration decision and cost-based threshold for the winner.
 
     Everything is decided on out-of-fold probabilities of the training set; the
     test set is only evaluated afterwards. Returns (metrics block, calibrated
-    OOF probabilities, figure inputs).
+    OOF probabilities, figure inputs, final model). The final model is the
+    fitted calibrated variant if calibration was chosen, else ``est``.
     """
     calibrated = CalibratedClassifierCV(
         clone(est),
@@ -259,7 +262,7 @@ def choose_threshold(
             "calibrated": cal_oof,
         },
     }
-    return block, cal_oof, figs
+    return block, cal_oof, figs, (calibrated if use_cal else est)
 
 
 def split_indices(df: pd.DataFrame) -> tuple[pd.Index, pd.Index]:
@@ -275,8 +278,12 @@ def split_indices(df: pd.DataFrame) -> tuple[pd.Index, pd.Index]:
 
 def compare(
     df: pd.DataFrame, quick: bool = False
-) -> tuple[dict[str, Any], pd.DataFrame, dict[str, Any]]:
-    """Run the whole comparison. Returns (metrics, OOF frame, figure inputs)."""
+) -> tuple[dict[str, Any], pd.DataFrame, dict[str, Any], BaseEstimator]:
+    """Run the whole comparison.
+
+    Returns (metrics, OOF frame, figure inputs, final binary model fitted on
+    the training split).
+    """
     n_splits = 3 if quick else 5
     # Quick runs (used by the reproducibility test) fit the estimators on one
     # thread: with several threads the forest sums per-tree probabilities in a
@@ -366,7 +373,7 @@ def compare(
 
     win = fitted[best["name"]]
     wcols = win["cols"]
-    thr_block, cal_oof, thr_figs = choose_threshold(
+    thr_block, cal_oof, thr_figs, final_model = choose_threshold(
         win["est"],
         feats_all.loc[idx_train, wcols],
         y_train,
@@ -401,7 +408,7 @@ def compare(
         "baseline": float(y_test.mean()),
         **thr_figs,
     }
-    return _plain(metrics), oof, figs
+    return _plain(metrics), oof, figs, final_model
 
 
 def versions() -> dict[str, str]:
@@ -442,20 +449,26 @@ def format_table(metrics: dict[str, Any]) -> str:
 
 
 def run(
-    data_path: Path, reports_dir: Path, figures_dir: Path, quick: bool = False
+    data_path: Path,
+    reports_dir: Path,
+    figures_dir: Path,
+    quick: bool = False,
+    artifacts_dir: Path | None = None,
 ) -> dict[str, Any]:
     if not data_path.exists():
         raise FileNotFoundError(
             f"{data_path} not found. Run `python ml/src/clean.py` first."
         )
     df = pd.read_parquet(data_path)
-    metrics, oof, figs = compare(df, quick=quick)
+    metrics, oof, figs, binary_model = compare(df, quick=quick)
     idx_train, idx_test = split_indices(df)
-    metrics["modes"] = _plain(
-        train_modes(df, idx_train, idx_test, figures_dir, quick=quick)
+    modes_block, modes_model = train_modes(
+        df, idx_train, idx_test, figures_dir, quick=quick
     )
+    metrics["modes"] = _plain(modes_block)
+    now = datetime.now(UTC)
     metrics = {
-        "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "versions": versions(),
         **metrics,
     }
@@ -484,6 +497,8 @@ def run(
         {"uncalibrated": cal["uncalibrated"], "isotonic": cal["calibrated"]},
         figures_dir / "07_calibration.png",
     )
+    if artifacts_dir is not None:
+        export_artifacts(binary_model, modes_model, metrics, artifacts_dir, now)
     return metrics
 
 
@@ -492,11 +507,18 @@ def main() -> None:
     p.add_argument("--data", type=Path, default=DEFAULT_DATA)
     p.add_argument("--reports-dir", type=Path, default=DEFAULT_REPORTS)
     p.add_argument("--figures-dir", type=Path, default=DEFAULT_FIGURES)
+    p.add_argument(
+        "--artifacts-dir",
+        type=Path,
+        default=None,
+        help="export model_*.joblib + metadata.json here (default: no export; "
+        "ml/artifacts/current is written only by the trainer container)",
+    )
     p.add_argument("--quick", action="store_true", help="tiny grid, 3 folds (tests)")
     a = p.parse_args()
     t0 = time.time()
     try:
-        m = run(a.data, a.reports_dir, a.figures_dir, a.quick)
+        m = run(a.data, a.reports_dir, a.figures_dir, a.quick, a.artifacts_dir)
     except FileNotFoundError as e:
         sys.exit(str(e))
     print(format_table(m))
