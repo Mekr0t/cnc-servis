@@ -1,11 +1,3 @@
-export const euros = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' });
-export const decimal = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
-const time = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-
-export function displayDate(value: string | null): string {
-  return value ? time.format(new Date(value)) : '—';
-}
-
 export function asLocalInput(value: string | null): string {
   if (!value) return '';
   const date = new Date(value);

@@ -1,22 +1,21 @@
 import { useState } from 'react';
 import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Prediction, Reading } from '@/api/machine-detail-contract';
-import { probability } from '@/lib/formats';
+import { oneDecimal as units, probability } from '@/lib/formats';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
 
 type Point = { time: number; [key: string]: number };
 type Series = { key: string; label: string; colour: string; dashed?: boolean };
 
 const primary = 'var(--color-primary)';
-const referenceColour = '#9a3030';
-const units = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
+const referenceColour = 'var(--tone-danger)';
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 const timestamp = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium' });
 
 const readingCharts = [
   { title: 'Air and process temperature', unit: '°C', series: [
     { key: 'process', label: 'Process', colour: primary },
-    { key: 'air', label: 'Air', colour: '#805100', dashed: true },
+    { key: 'air', label: 'Air', colour: 'var(--tone-warning)', dashed: true },
   ] },
   { title: 'Temperature difference (ΔT)', unit: 'K',
     series: [{ key: 'deltaT', label: 'Temperature difference', colour: primary }], hdfReference: HDF_DELTA_T_K },
