@@ -1,7 +1,8 @@
 import {
   Component, lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode,
 } from 'react';
-import { decimal } from '@/lib/dispatch-format';
+import { Priority } from '@/components/status-badge';
+import { decimal, wholeNumber } from '@/lib/formats';
 import { HDF_DELTA_T_K } from '@/lib/telemetry-limits';
 import { TOOL_LIFE_MIN } from '@/lib/what-if-limits';
 import { TwinDiagram } from './twin-diagram';
@@ -113,9 +114,9 @@ export function DigitalTwin({ title, reading, priority, toolChanges, readingLabe
           <div><dt>Process temperature</dt><dd>{decimal.format(state.process)} °C</dd></div>
           <div><dt>Tool wear</dt><dd><span className="twin-tool-swatch" aria-hidden="true" style={{ backgroundColor: state.toolColor }} />
             {decimal.format(state.wear)} / {TOOL_LIFE_MIN} min<span>{state.toolState}</span></dd></div>
-          {toolChanges !== undefined && <div><dt>Tool changes</dt><dd>{decimal.format(toolChanges)}</dd></div>}
+          {toolChanges !== undefined && <div><dt>Tool changes</dt><dd>{wholeNumber.format(toolChanges)}</dd></div>}
           <div data-warning={state.urgent !== null}><dt>Recommendation priority</dt>
-            <dd>{priority ?? (priority === null ? 'No open recommendation' : 'Unavailable')}
+            <dd>{priority ? <Priority value={priority} /> : priority === null ? 'No open recommendation' : 'Unavailable'}
               {state.urgent && <span>Spindle warning</span>}</dd></div>
         </dl>
       </div>

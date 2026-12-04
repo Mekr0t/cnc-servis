@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { type Decision, type DispatchRecommendation, priorityLabels, recommendationStatuses } from '@/api/dispatch-contract';
 import { useDispatchRecommendations, useRecommendationDecision, useTechnicians } from '@/api/dispatch';
-import { decimal, displayDate, euros, formDate, optionalId } from '@/lib/dispatch-format';
-import { DispatchError, Priority, TechnicianField } from './dispatch-shared';
+import { formDate, optionalId } from '@/lib/dispatch-format';
+import { decimal, displayDate, euros } from '@/lib/formats';
+import { TechnicianField } from './dispatch-shared';
+import { LoadError } from './load-error';
+import { Priority, RecommendationStatus } from './status-badge';
 import { Button } from './ui/button';
 
 function RecommendationDetail({ item, submit, busy, decided }: {
@@ -38,8 +41,8 @@ function RecommendationDetail({ item, submit, busy, decided }: {
   return (
     <section className="machine-panel dispatch-detail" aria-labelledby="recommendation-title">
       <h2 id="recommendation-title">{item.action_name || item.action_code}</h2>
-      <p className="machine-muted"><Link to={`/machines/${item.machine_id}`}>{item.machine_code ?? `Machine #${item.machine_id}`}</Link>
-        {' '}/ <Priority value={item.priority} /> / {recommendationStatuses[item.status]}</p>
+      <p className="record-meta"><Link to={`/machines/${item.machine_id}`}>{item.machine_code ?? `Machine #${item.machine_id}`}</Link>
+        <Priority value={item.priority} /><RecommendationStatus value={item.status} /></p>
       <p className="dispatch-rationale">{item.rationale}</p>
       <dl className="dispatch-factors">
         <div><dt>Expected loss</dt><dd>{euros.format(item.risk_eur)}</dd></div>
@@ -60,23 +63,28 @@ function RecommendationDetail({ item, submit, busy, decided }: {
                 <div><label htmlFor="recommendation-date">Planned for (optional)</label>
                   <input id="recommendation-date" type="datetime-local" name="plannedFor" /></div>
               </div>
-              <label htmlFor="recommendation-accept-note">Acceptance note (optional)</label>
-              <textarea id="recommendation-accept-note" name="note" rows={2} />
+              <details className="dispatch-disclosure">
+                <summary>Add acceptance note</summary>
+                <label htmlFor="recommendation-accept-note">Acceptance note (optional)</label>
+                <textarea id="recommendation-accept-note" name="note" rows={2} />
+              </details>
               {technicians.isPending && <p role="status">Loading technicians…</p>}
-              {technicians.isError && <DispatchError message="Technicians could not be loaded." busy={technicians.isFetching} onRetry={() => void technicians.refetch()} />}
+              {technicians.isError && <LoadError message="Technicians could not be loaded." busy={technicians.isFetching} onRetry={() => void technicians.refetch()} />}
               <Button type="submit">{busy ? 'Saving…' : 'Accept and create order'}</Button>
             </fieldset>
           </form>
-          <form onSubmit={reject} className="dispatch-form" aria-label="Reject recommendation">
-            <fieldset disabled={busy}>
-              <legend>Reject</legend>
-              <label htmlFor="recommendation-note">Rejection note (required)</label>
-              <textarea id="recommendation-note" name="note" rows={2} required aria-invalid={noteError}
-                aria-describedby={noteError ? 'rejection-note-error' : undefined} onChange={() => setNoteError(false)} />
-              {noteError && <p id="rejection-note-error" role="alert">Enter a reason for rejection.</p>}
-              <Button type="submit" className="dispatch-secondary">Reject recommendation</Button>
-            </fieldset>
-          </form>
+          <details className="dispatch-disclosure dispatch-rejection">
+            <summary>Reject recommendation</summary>
+            <form onSubmit={reject} className="dispatch-form" aria-label="Reject recommendation">
+              <fieldset disabled={busy}>
+                <label htmlFor="recommendation-note">Rejection note (required)</label>
+                <textarea id="recommendation-note" name="note" rows={2} required aria-invalid={noteError}
+                  aria-describedby={noteError ? 'rejection-note-error' : undefined} onChange={() => setNoteError(false)} />
+                {noteError && <p id="rejection-note-error" role="alert">Enter a reason for rejection.</p>}
+                <Button type="submit" className="dispatch-secondary">Confirm rejection</Button>
+              </fieldset>
+            </form>
+          </details>
         </>
       )}
     </section>
@@ -113,7 +121,7 @@ export function RecommendationsPage() {
             {Object.entries(recommendationStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></div>
       </div>
-      {decision.isError && <p className="fleet-error" role="alert">
+      {decision.isError && <p className="load-error" role="alert">
         {decision.error instanceof ApiError && decision.error.status === 409
           ? 'This recommendation was already updated. Review its latest status.'
           : 'Could not save your decision. Review the details and try again.'}
@@ -123,12 +131,16 @@ export function RecommendationsPage() {
           ? `/work-orders?order=${decision.data.orderId}` : '/work-orders'}>Open work order</Link></> : 'Recommendation rejected.'}
       </div>}
       {query.isPending && <p className="empty" role="status">Loading recommendations…</p>}
-      {query.isError && <DispatchError busy={query.isFetching} onRetry={() => void query.refetch()}
+      {query.isError && <LoadError busy={query.isFetching} onRetry={() => void query.refetch()}
         message={items ? 'Could not refresh recommendations. Showing the last available results.' : 'Could not load recommendations.'} />}
-      {items?.length === 0 && <p className="empty">No recommendations match these filters.</p>}
+      {items?.length === 0 && <div className="empty">
+        <p role="status">{priority || status ? 'No recommendations match these filters.' : 'There are no recommendations yet.'}</p>
+        {(priority || status) && <Button type="button" className="dispatch-secondary" disabled={decision.isPending}
+          onClick={() => { setPriority(''); setStatus(''); decision.reset(); }}>Clear filters</Button>}
+      </div>}
       {selected && (
         <div className="dispatch-layout">
-          <div className="machine-panel machine-table-wrap" role="region" aria-label="Recommendation list" tabIndex={0}>
+          <div className="machine-panel machine-table-wrap dispatch-list dispatch-recommendation-list" role="region" aria-label="Recommendation list" tabIndex={0}>
             <table>
               <caption>Recommendations</caption>
               <thead><tr>{['Machine', 'Action', 'Priority', 'Status'].map((col) => <th key={col} scope="col">{col}</th>)}</tr></thead>
@@ -136,7 +148,7 @@ export function RecommendationsPage() {
                 <th scope="row">{item.machine_code ?? `#${item.machine_id}`}</th>
                 <td><button className="dispatch-select-row" type="button" aria-pressed={item.id === selected.id}
                   disabled={decision.isPending} onClick={() => { setSelection(item.id); decision.reset(); }}>{item.action_name || item.action_code}</button></td>
-                <td><Priority value={item.priority} /></td><td>{recommendationStatuses[item.status]}</td>
+                <td><Priority value={item.priority} /></td><td><RecommendationStatus value={item.status} /></td>
               </tr>)}</tbody>
             </table>
           </div>

@@ -3,8 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { editableOrderStatuses, isEditableOrderStatus, orderStatuses, type DispatchWorkOrder, type OrderChange, type UpdateOrder } from '@/api/dispatch-contract';
 import { useDispatchOrders, useTechnicians, useWorkOrderChange } from '@/api/dispatch';
-import { asLocalInput, displayDate, euros, formDate, optionalId, technicianLabel } from '@/lib/dispatch-format';
-import { DispatchError, Priority, TechnicianField } from './dispatch-shared';
+import { asLocalInput, formDate, optionalId, technicianLabel } from '@/lib/dispatch-format';
+import { displayDate, euros } from '@/lib/formats';
+import { TechnicianField } from './dispatch-shared';
+import { LoadError } from './load-error';
+import { Priority, WorkOrderStatus } from './status-badge';
 import { Button } from './ui/button';
 
 function WorkOrderDetail({ order, submit, busy, completed }: {
@@ -52,8 +55,8 @@ function WorkOrderDetail({ order, submit, busy, completed }: {
   return (
     <section className="machine-panel dispatch-detail" aria-labelledby="order-title">
       <h2 id="order-title">Order #{order.id} / {order.action_name || order.action_code}</h2>
-      <p className="machine-muted"><Link to={`/machines/${order.machine_id}`}>{order.machine_code ?? `Machine #${order.machine_id}`}</Link>
-        {' '}/ <Priority value={order.priority} /> / {orderStatuses[order.status]}</p>
+      <p className="record-meta"><Link to={`/machines/${order.machine_id}`}>{order.machine_code ?? `Machine #${order.machine_id}`}</Link>
+        <Priority value={order.priority} /><WorkOrderStatus value={order.status} /></p>
       <dl className="dispatch-factors">
         <div><dt>Technician</dt><dd>{technicianLabel(order)}</dd></div>
         <div><dt>Planned for</dt><dd>{displayDate(order.planned_for)}</dd></div>
@@ -63,6 +66,18 @@ function WorkOrderDetail({ order, submit, busy, completed }: {
       {order.notes && <p className="dispatch-rationale"><strong>Completion notes</strong> {order.notes}</p>}
       {editable && (
         <>
+          {order.status === 'in_progress' && <form className="dispatch-form" aria-label="Complete work order" onSubmit={complete}>
+            <fieldset disabled={busy}>
+              <legend>Complete order</legend>
+              <div className="dispatch-form-grid">
+                <div><label htmlFor="work-order-cost">Actual cost in euros (optional)</label>
+                  <input id="work-order-cost" name="actualCost" type="number" min="0" step="0.01" /></div>
+                <div><label htmlFor="work-order-notes">Completion notes (optional)</label>
+                  <textarea id="work-order-notes" name="notes" rows={2} /></div>
+              </div>
+              <Button type="submit">{busy ? 'Saving…' : 'Complete order'}</Button>
+            </fieldset>
+          </form>}
           <form className="dispatch-form" aria-label="Update work order" onSubmit={save}
             key={`${order.status}/${order.technician_id}/${order.planned_for}`}>
             <fieldset disabled={busy}>
@@ -79,20 +94,10 @@ function WorkOrderDetail({ order, submit, busy, completed }: {
                     defaultValue={plannedInput} /></div>
               </div>
               {technicians.isPending && <p role="status">Loading technicians…</p>}
-              {technicians.isError && <DispatchError message="Technicians could not be loaded." busy={technicians.isFetching} onRetry={() => void technicians.refetch()} />}
+              {technicians.isError && <LoadError message="Technicians could not be loaded." busy={technicians.isFetching} onRetry={() => void technicians.refetch()} />}
               <Button type="submit" className="dispatch-secondary">{busy ? 'Saving…' : 'Save changes'}</Button>
             </fieldset>
           </form>
-          {order.status === 'in_progress' && <form className="dispatch-form" aria-label="Complete work order" onSubmit={complete}>
-            <fieldset disabled={busy}>
-              <legend>Complete order</legend>
-              <label htmlFor="work-order-cost">Actual cost in euros (optional)</label>
-              <input id="work-order-cost" name="actualCost" type="number" min="0" step="0.01" />
-              <label htmlFor="work-order-notes">Completion notes (optional)</label>
-              <textarea id="work-order-notes" name="notes" rows={2} />
-              <Button type="submit">{busy ? 'Saving…' : 'Complete order'}</Button>
-            </fieldset>
-          </form>}
         </>
       )}
     </section>
@@ -119,7 +124,7 @@ export function WorkOrdersPage() {
           <option value="">All statuses</option>
           {Object.entries(orderStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></div></div>
-      {change.isError && <p className="fleet-error" role="alert">
+      {change.isError && <p className="load-error" role="alert">
         {change.error instanceof ApiError && change.error.status === 409 ? 'The order was already updated. Review its latest status.'
           : 'Could not save the work order. Try again.'}
       </p>}
@@ -127,12 +132,16 @@ export function WorkOrdersPage() {
         {change.data === 'complete' ? <>Work order completed. <Link to="/">Return to fleet overview</Link></> : 'Work order updated.'}
       </div>}
       {query.isPending && <p className="empty" role="status">Loading work orders…</p>}
-      {query.isError && <DispatchError busy={query.isFetching} onRetry={() => void query.refetch()}
+      {query.isError && <LoadError busy={query.isFetching} onRetry={() => void query.refetch()}
         message={items ? 'Could not refresh work orders. Showing the last available results.' : 'Could not load work orders.'} />}
-      {items?.length === 0 && <p className="empty">No work orders match this filter.</p>}
+      {items?.length === 0 && <div className="empty">
+        <p role="status">{filter ? 'No work orders match this filter.' : 'There are no work orders yet.'}</p>
+        {filter && <Button type="button" className="dispatch-secondary" disabled={change.isPending}
+          onClick={() => { setFilter(''); change.reset(); }}>Clear filter</Button>}
+      </div>}
       {selected && (
         <div className="dispatch-layout">
-          <div className="machine-panel machine-table-wrap" role="region" aria-label="Work order list" tabIndex={0}>
+          <div className="machine-panel machine-table-wrap dispatch-list dispatch-order-list" role="region" aria-label="Work order list" tabIndex={0}>
             <table>
               <caption>Work orders</caption>
               <thead><tr>{['Order', 'Machine', 'Technician', 'Status'].map((col) => <th key={col} scope="col">{col}</th>)}</tr></thead>
@@ -140,7 +149,7 @@ export function WorkOrdersPage() {
                 <th scope="row"><button className="dispatch-select-row" type="button" aria-pressed={item.id === selected.id}
                   disabled={change.isPending} onClick={() => { setSearch({ order: String(item.id) }); change.reset(); }}>#{item.id} {item.action_name || item.action_code}</button></th>
                 <td>{item.machine_code ?? `#${item.machine_id}`}</td><td>{technicianLabel(item)}</td>
-                <td>{orderStatuses[item.status]}</td>
+                <td><WorkOrderStatus value={item.status} /></td>
               </tr>)}</tbody>
             </table>
           </div>
