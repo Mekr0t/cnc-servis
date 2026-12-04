@@ -637,6 +637,7 @@ export interface components {
             status: "ok" | "attention" | "warning" | "critical" | "maintenance" | "offline";
             /** @enum {string} */
             sim_scenario: "normal" | "overheat" | "overload" | "power" | "wear";
+            tool_change_seq?: number;
         };
         MachineReading: {
             /** Format: date-time */

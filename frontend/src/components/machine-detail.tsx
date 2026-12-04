@@ -3,10 +3,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { statusLabels } from '@/api/fleet';
-import { useMachine, useMachineRecommendations, useMachineScenario, useMachineTelemetry, useMachineWorkOrders } from '@/api/machine-detail';
+import { useMachine, useMachineLatestReading, useMachineRecommendations, useMachineScenario, useMachineTelemetry, useMachineWorkOrders } from '@/api/machine-detail';
 import { isScenario, scenarioLabels, type MachineDetail as Machine, type Prediction, type Scenario } from '@/api/machine-detail-contract';
 import { probability } from '@/lib/formats';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
+import { DigitalTwin } from '@/twin/digital-twin';
+import { highestPriority } from '@/twin/twin-state';
 import { MachineTelemetry } from './machine-telemetry';
 import { Button } from './ui/button';
 
@@ -200,6 +202,31 @@ function HistoryView({ id }: { id: number }) {
   );
 }
 
+function TwinView({ machine }: { machine: Machine }) {
+  const reading = useMachineLatestReading(machine.id);
+  const recommendations = useMachineRecommendations(machine.id);
+  const open = recommendations.data?.filter((item) => item.status === 'proposed' || item.status === 'accepted');
+  const priority = open && highestPriority(open);
+  if (!reading.data) {
+    return <section className="machine-panel" aria-labelledby="twin-empty">
+      <h2 id="twin-empty">Digital twin</h2>
+      {reading.isPending ? <p className="empty" role="status">Loading the latest reading…</p>
+        : reading.isError ? <Retry busy={reading.isFetching} onRetry={() => void reading.refetch()}
+          message="Could not load the latest reading." />
+        : <p className="empty">The digital twin needs a sensor reading.</p>}
+    </section>;
+  }
+  return <>
+    {reading.isError && <Retry busy={reading.isFetching} onRetry={() => void reading.refetch()}
+      message="Could not refresh the digital twin. Showing the last available reading." />}
+    {recommendations.isError && <Retry busy={recommendations.isFetching} onRetry={() => void recommendations.refetch()}
+      message={recommendations.data ? 'Could not refresh recommendation priority.' : 'Could not load recommendation priority.'} />}
+    <DigitalTwin title="Digital twin" reading={reading.data} priority={priority} toolChanges={machine.tool_change_seq}
+      readingLabel={`Latest reading ${displayDate(reading.data.ts)}`}
+      spindleAvailable={machine.status !== 'offline' && machine.status !== 'maintenance'} />
+  </>;
+}
+
 function MachineContent({ id }: { id: number }) {
   const machine = useMachine(id);
   const [search] = useSearchParams();
@@ -235,7 +262,7 @@ function MachineContent({ id }: { id: number }) {
       {active === 'telemetry' && <TelemetryView id={id} />}
       {active === 'recommendations' && <RecommendationsView id={id} />}
       {active === 'history' && <HistoryView id={id} />}
-      {active === 'twin' && <section className="machine-panel"><h2>Digital twin</h2><p>No digital twin is available yet.</p></section>}
+      {active === 'twin' && <TwinView machine={machine.data} />}
     </>
   );
 }

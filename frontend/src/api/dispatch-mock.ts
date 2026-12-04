@@ -33,13 +33,14 @@ const workOrders = new Map<number, DispatchWorkOrder>([
   [17, { id: 17, machine_id: 3, machine_code: 'CNC-03', action_name: 'Inspect the cooling system',
     priority: 'P2', status: 'done', planned_for: atHours(-24), completed_at: atHours(-23),
     technician_id: 1, technician_name: 'Technician A', recommendation_id: null }],
-  [18, { id: 18, machine_id: 4, machine_code: 'CNC-04', action_name: 'Replace the tool',
+  [18, { id: 18, machine_id: 4, machine_code: 'CNC-04', action_code: 'TOOL_REPLACE', action_name: 'Replace the tool',
     priority: 'P2', status: 'in_progress', planned_for: atHours(-1), completed_at: null,
     technician_id: 2, technician_name: 'Technician B', recommendation_id: null }],
 ]);
 
 const touched = new Set<number>();
 const completed = new Map<number, number>();
+const toolChanges = new Map<number, number[]>();
 let nextOrder = 19;
 
 function getProposed(id: number): DispatchRecommendation {
@@ -116,7 +117,14 @@ export function completeSampleOrder(id: number, input: CompleteInput): void {
     notes: input.notes, actual_cost_eur: input.actual_cost_eur });
   if (rec) recommendations.set(rec.id, { ...rec, status: 'done' });
   completed.set(order.machine_id, time);
+  if (order.action_code === 'TOOL_REPLACE') {
+    toolChanges.set(order.machine_id, [...sampleToolChanges(order.machine_id), time]);
+  }
   touched.add(order.machine_id);
+}
+
+export function sampleToolChanges(machineId: number): readonly number[] {
+  return toolChanges.get(machineId) ?? [];
 }
 
 export function sampleCompletionTime(machineId: number) {

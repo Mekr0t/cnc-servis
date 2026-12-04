@@ -1,5 +1,5 @@
 import { ApiError } from './client';
-import { sampleCompletionTime, sampleDispatchMachine, sampleOrders, sampleRecommendations } from './dispatch-mock';
+import { sampleCompletionTime, sampleDispatchMachine, sampleOrders, sampleRecommendations, sampleToolChanges } from './dispatch-mock';
 import type { MachineDetail, Prediction, Reading, Recommendation, Scenario, WorkOrder } from './machine-detail-contract';
 
 const interval = 5_000;
@@ -43,10 +43,12 @@ function sample(id: number, at: number) {
   const blend = (name: keyof typeof base) => base[name] + progress * (target[name] - base[name]);
   const wobble = Math.sin(at / 19_000 + id);
   const ts = new Date(at).toISOString();
+  const replacedAt = sampleToolChanges(id).filter((time) => time <= at).at(-1);
+  const toolWear = replacedAt === undefined ? Math.round(blend('wear')) : Math.floor((at - replacedAt) / 60_000);
   const reading: Reading = {
     ts, air_temp_k: blend('air') + wobble * 0.2, process_temp_k: blend('process') + wobble * 0.2,
     rotational_speed_rpm: Math.round(blend('speed') + wobble * 15),
-    torque_nm: blend('torque') + wobble * 0.8, tool_wear_min: Math.round(blend('wear')),
+    torque_nm: blend('torque') + wobble * 0.8, tool_wear_min: toolWear,
   };
   const probability = blend('probability');
   const prediction: Prediction = {
@@ -74,6 +76,7 @@ export function getSampleMachine(id: number): MachineDetail {
     customer_name: [1, 2, 3].includes(id) ? 'Northline Parts' : 'Orion Toolworks',
     status: sampleDispatchMachine(id)?.status ?? (probability >= 0.8 ? 'critical' : probability >= modelThreshold ? 'warning' : 'ok'),
     sim_scenario: timeline[timeline.length - 1].scenario,
+    tool_change_seq: sampleToolChanges(id).length,
   };
 }
 
@@ -84,7 +87,7 @@ export function changeSampleScenario(id: number, scenario: Scenario): MachineDet
 }
 
 export function getSampleTelemetry(id: number, limit: number) {
-  const last = Math.floor(Date.now() / interval) * interval;
+  const last = Math.max(Math.floor(Date.now() / interval) * interval, sampleToolChanges(id).at(-1) ?? 0);
   const points = Array.from({ length: limit }, (_, index) => sample(id, last - (limit - index - 1) * interval));
   return { readings: points.map((point) => point.reading), predictions: points.map((point) => point.prediction) };
 }
