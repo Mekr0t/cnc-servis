@@ -61,6 +61,17 @@ export function useMachineTelemetry(id: number) {
   });
 }
 
+export function useMachineLatestReading(id: number) {
+  return useQuery({
+    ...polling, queryKey: [...telemetryKey(id), 'latest-reading'],
+    queryFn: async ({ signal }) => {
+      if (__MOCK_API__) return getSampleTelemetry(id, 1).readings.at(-1) ?? null;
+      const readings = readList(await getJson(`/machines/${id}/readings?limit=1`, signal), isReading);
+      return mostRecent(readings).at(-1) ?? null;
+    },
+  });
+}
+
 export function useMachineRecommendations(id: number) {
   return useQuery({
     ...polling, queryKey: recommendationKey(id),

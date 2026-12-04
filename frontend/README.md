@@ -48,3 +48,11 @@ Machine context is optional. The temperature controls use °C and the request us
 The **Models & data** screen uses independent requests to `GET /api/v1/analytics/dataset` and `GET /api/v1/models`. The development fixtures retain the observations and scores read by the page from the [dataset export](https://github.com/Mekr0t/cnc-servis/blob/0516e7e2b98d7931b6aae5ad5e927dd9d5f8e819/ml/reports/eda.json) and [training report](https://github.com/Mekr0t/cnc-servis/blob/625579ecd33e7a211226e88209dc578c6582e617/ml/reports/metrics.json). They are only loaded in sample mode; confirm the response shapes with the live API when #18 is available.
 
 The training report evaluates candidates at the comparison threshold and the selected model at the cost-based threshold. If the API supplies a curve for that selected evaluation, the chart marks its operating point. The current report exports only the feature candidate's precision–recall curve, so the chart labels it as the comparison and marks its own threshold instead.
+
+## Digital twin demo
+
+1. Open **CNC-04**, select **Digital twin**, and apply **Overheat** from the scenario control. In Sample data mode, the spindle becomes warmer and the cooling margin drops below the HDF reference as the reading changes.
+2. Open **Work orders**, select the tool replacement on CNC-04 and complete it. Back in the digital twin, the tool turns green, the wear reading resets, and the tool-change count increases.
+3. On **What-if simulator**, change tool wear and air temperature. The preview uses the input readings immediately and shows recommendation priority when the prediction returns.
+
+The 3D view uses WebGL 2 and loads only when a twin is visible to the app. A 2D diagram is available on devices without WebGL 2 and via **Use 2D view**. Both views provide the same textual readings. Motion can be paused and follows the system's reduced-motion preference.

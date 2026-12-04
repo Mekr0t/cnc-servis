@@ -5,6 +5,8 @@ import { decimal, displayDate, euros } from '@/lib/dispatch-format';
 import { probability } from '@/lib/formats';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
 import { POWER_MAX_W, POWER_MIN_W, STRAIN_LIMITS, TOOL_LIFE_MIN } from '@/lib/what-if-limits';
+import { DigitalTwin } from '@/twin/digital-twin';
+import { highestPriority } from '@/twin/twin-state';
 import { Button } from './ui/button';
 
 const debounceMs = 300;
@@ -157,6 +159,8 @@ export function WhatIfPage() {
   const current = input === debounced ? debounced : undefined;
   const machines = useWhatIfMachines();
   const prediction = useWhatIfPrediction(current);
+  const result = current ? prediction.data : undefined;
+  const priority = result && (result.priority ?? highestPriority(result.recommendations));
 
   useEffect(() => { document.title = 'What-if simulator | CNC Servis'; }, []);
   useEffect(() => {
@@ -218,9 +222,10 @@ export function WhatIfPage() {
             {prediction.data ? 'Prediction updated. ' + probability.format(prediction.data.failure_probability) + ' failure probability.'
               : 'Calculating prediction…'}
           </p>}
-          {current && prediction.data && <PredictionResult result={prediction.data} input={current} />}
+          {current && result && <PredictionResult result={result} input={current} />}
         </section>
       </div>
+      <DigitalTwin title="Digital twin preview" reading={input} priority={priority} />
     </>
   );
 }
