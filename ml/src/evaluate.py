@@ -17,6 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from sklearn.calibration import calibration_curve  # noqa: E402
 from sklearn.metrics import (  # noqa: E402
     accuracy_score,
     average_precision_score,
@@ -162,6 +163,60 @@ def plot_confusion_matrices(
     for ax in flat[n:]:
         ax.axis("off")
     fig.suptitle(title)
+    _save(fig, path)
+
+
+def plot_cost_vs_threshold(
+    curve: Sequence[Mapping[str, float]],
+    markers: Mapping[str, float],
+    path: Path,
+    title: str = "Expected cost vs. threshold (out-of-fold, training set)",
+) -> None:
+    """Cost curve with vertical markers; ``markers`` maps a label to a threshold."""
+    t = np.array([r["threshold"] for r in curve])
+    cost = np.array([r["cost_eur"] for r in curve])
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.plot(t, cost, color="#1f77b4", linewidth=1.8, label="expected cost")
+    colors = ["#d62728", "#2ca02c", "#9467bd", "#ff7f0e"]
+    for color, (label, thr) in zip(colors, markers.items(), strict=False):
+        c = float(cost[int(np.argmin(np.abs(t - thr)))])
+        ax.axvline(thr, color=color, linestyle="--", linewidth=1.3)
+        ax.plot(
+            [thr], [c], "o", color=color, label=f"{label}: {thr:.2f} -> {c:,.0f} EUR"
+        )
+    ax.set_xlabel("Threshold")
+    ax.set_ylabel("Expected cost (EUR)")
+    ax.set_title(title)
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8, loc="upper center")
+    _save(fig, path)
+
+
+def plot_calibration(
+    y_true: Sequence[int] | np.ndarray,
+    variants: Mapping[str, Sequence[float] | np.ndarray],
+    path: Path,
+    n_bins: int = 10,
+    title: str = "Calibration (out-of-fold, training set)",
+) -> None:
+    """Reliability diagram per variant; the legend shows the Brier score."""
+    y = np.asarray(y_true).astype(int)
+    fig, ax = plt.subplots(figsize=(6, 5.5))
+    ax.plot([0, 1], [0, 1], color="grey", linestyle="--", linewidth=1, label="perfect")
+    for name, proba in variants.items():
+        p = np.asarray(proba, dtype=float)
+        frac, mean = calibration_curve(y, p, n_bins=n_bins, strategy="uniform")
+        brier = brier_score_loss(y, p)
+        ax.plot(
+            mean, frac, marker="o", linewidth=1.6, label=f"{name} (Brier {brier:.4f})"
+        )
+    ax.set_xlabel("Mean predicted probability")
+    ax.set_ylabel("Observed failure rate")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1.02)
+    ax.set_title(title)
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8, loc="upper left")
     _save(fig, path)
 
 
