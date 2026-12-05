@@ -85,7 +85,7 @@ def test_files_and_metadata(tmp_path: Path) -> None:
     raw = (out / ex.METADATA_FILE).read_bytes()
     assert b"\r" not in raw
     assert json.loads(raw) == meta
-    assert meta["version"] == "2026-12-09-rf-v1"
+    assert meta["version"] == "2026-12-09T1400-rf"
     assert meta["trained_at"] == "2026-12-09T14:00:00Z"
     assert meta["sklearn_version"] == sklearn.__version__
     assert set(meta["versions"]) == {"xgboost", "numpy", "pandas", "python"}

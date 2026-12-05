@@ -45,7 +45,7 @@ def _frame(n: int = 200) -> pd.DataFrame:
 def _metadata() -> dict[str, Any]:
     """A metadata.json dict in the SPEC section 4.5 format."""
     return {
-        "version": "2026-12-09-rf-v1",
+        "version": "2026-12-09T0000-rf",
         "trained_at": "2026-12-09T00:00:00Z",
         "sklearn_version": sklearn.__version__,
         "versions": {"xgboost": "0", "numpy": np.__version__, "pandas": "0"},
@@ -107,7 +107,7 @@ def _edit(model_dir: Path, fn: Any) -> None:
 def test_round_trip(exported: Path) -> None:
     bundle = load_model_bundle(exported)
     assert isinstance(bundle, ModelBundle)
-    assert bundle.version == "2026-12-09-rf-v1"
+    assert bundle.version == "2026-12-09T0000-rf"
     assert bundle.threshold == 0.2
     assert bundle.binary_features == FEATURES
     assert bundle.mode_features == FEATURES

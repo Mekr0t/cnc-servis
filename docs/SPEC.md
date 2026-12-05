@@ -121,7 +121,7 @@ Response (probability values are illustrative):
 
 ```json
 {
-  "model_version": "2026-12-09-rf-v1",
+  "model_version": "2026-12-09T1400-rf",
   "failure_probability": 0.72,
   "threshold": 0.30,
   "is_failure_predicted": true,
@@ -243,7 +243,7 @@ ml/reports/
 
 ```json
 {
-  "version": "2026-12-09-rf-v1",
+  "version": "2026-12-09T1400-rf",
   "trained_at": "2026-12-09T14:00:00Z",
   "sklearn_version": "x.y.z",
   "versions": {"xgboost": "x.y.z", "numpy": "x.y.z", "pandas": "x.y.z", "python": "x.y.z"},

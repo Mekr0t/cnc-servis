@@ -82,7 +82,7 @@ def build_metadata(
     algo = estimator_name(binary_model)
     stamp = trained_at.astimezone(UTC)
     return {
-        "version": f"{stamp:%Y-%m-%d}-{_SHORT_NAMES.get(algo, algo.lower())}-v1",
+        "version": f"{stamp:%Y-%m-%dT%H%M}-{_SHORT_NAMES.get(algo, algo.lower())}",
         "trained_at": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sklearn_version": sklearn.__version__,
         "versions": {
