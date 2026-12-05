@@ -395,6 +395,7 @@ Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (l
 
 - air: AR(1) around 300 K, `air = 300 + 0.995·(air − 300) + N(0; 0.2)` → standard deviation ≈ 2 K
 - process: `air + 10 + offset`, the offset is AR(1) with a standard deviation ≈ 1 K (in the data ΔT: mean 10.0, std 1.0)
+  The offset is `-0.35·(air − 300) + AR(1) (phi 0.95)`, so that ΔT keeps std 1 K and the process std matches the data (1.5 K); see `ml/reports/sim_check.json`.
 - torque: `N(40; 10)`, clipped to ≥ 3 Nm
 - speed: `1540 − 16·(torque − 40) + N(0; 80)` (in the data the speed–torque correlation is −0.875)
 - wear: `+ {L: 2, M: 3, H: 5} × SIM_WEAR_SCALE` per cycle
@@ -408,6 +409,8 @@ Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (l
 | `overload` | torque `N(60; 5)` | OSF (strain grows), possibly PWF |
 | `power` | torque ≈ 70 Nm and speed ≈ 1,450 (power > 9,000 W), or torque ≈ 10 Nm (power < 3,500 W) | PWF |
 | `wear` | `SIM_WEAR_SCALE × 10` | TWF (tool-life rule), later OSF |
+
+**Scenario dynamics** (`generator.py`): each of `overheat`, `overload`, `power` has an intensity that closes 30 % of the remaining gap per cycle (so charts show a trend) and relaxes the same way after switching back. `overheat` targets air +3.5 K, ΔT 8.0 K with the ΔT fluctuation shrunk to 25 %, speed `N(1300; 50)` independent of torque; `overload` targets torque `N(60; 5)`; `power` picks a branch at its start (torque `N(70; 3)` at speed `N(1450; 40)`, or torque `N(10; 2)` at speed `N(1500; 40)`). `wear` multiplies the wear step by 10 immediately.
 
 **Simulated failures** *(could, `SIM_FAILURES=true`):* the AI4I rules are applied to the generated reading (HDF: ΔT < 8.6 K and speed < 1,380; PWF: power < 3,500 W or > 9,000 W; OSF: strain > 11,000/12,000/13,000 for L/M/H; TWF: wear reaches a random limit of 200–240) → `POST /machines/{id}/events` → machine `offline` + corrective P1 work order.
 
