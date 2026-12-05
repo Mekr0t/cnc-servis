@@ -23,6 +23,26 @@ docker compose --profile train run --rm trainer                      # train.py
 docker compose --profile train run --rm trainer python ml/src/eda.py
 ```
 
+## Training and comparison (`train.py`)
+
+Locally (from the repo root, Python 3.12; `train.py` adds `backend/` to `sys.path` itself):
+
+```bash
+pip install -r ml/requirements.txt -r ml/requirements-dev.txt
+python ml/src/clean.py        # once: creates data/processed/ai4i_clean.parquet
+python ml/src/train.py        # a few minutes; --quick = tiny grid, 3 folds
+```
+
+Outputs (nothing is written to `artifacts/`):
+
+- `reports/metrics.json`: CV (out-of-fold) and test metrics, recall per failure mode, PR-curve points, winner and selection rule
+- `reports/oof_probabilities.parquet`: out-of-fold probabilities per candidate, input for the cost-based threshold (AI-05)
+- `reports/figures/04_pr_curves.png`, `05_confusion_matrices.png`
+
+The winner is chosen by CV PR-AUC (F1 as tie-breaker), never by accuracy. Test metrics use the provisional threshold 0.5.
+
+`ml/requirements.txt` is a stopgap until `backend/requirements.txt` exists (ARCH-02). The final numbers for the documentation must be regenerated in the `trainer` container once ARCH-02 is done.
+
 Rules:
 
 - No numbers in documentation that the script did not generate
