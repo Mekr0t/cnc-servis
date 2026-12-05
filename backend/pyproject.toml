@@ -7,6 +7,8 @@ src = ["."]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
+# TypeVar-based generics are fine; PEP 695 syntax is not required
+ignore = ["UP046", "UP047"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
