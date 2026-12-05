@@ -1722,7 +1722,164 @@
       "threshold": 0.5
     }
   },
-  "generated_at": "2026-12-02T19:10:27Z",
+  "generated_at": "2026-12-02T19:23:45Z",
+  "modes": {
+    "algorithm": "random_forest (native multi-output)",
+    "best_params": {
+      "class_weight": null,
+      "max_depth": 8,
+      "min_samples_leaf": 1,
+      "n_estimators": 100
+    },
+    "class_weight_comparison": {
+      "balanced_subsample_oof_macro_pr_auc": 0.7636,
+      "balanced_subsample_oof_mean_brier": 0.0022,
+      "balanced_subsample_params": {
+        "class_weight": "balanced_subsample",
+        "max_depth": null,
+        "min_samples_leaf": 3,
+        "n_estimators": 100
+      },
+      "calibration": "none (no per-mode calibration applied)",
+      "chosen_oof_macro_pr_auc": 0.7723,
+      "chosen_oof_mean_brier": 0.0017,
+      "chosen_params": {
+        "class_weight": null,
+        "max_depth": 8,
+        "min_samples_leaf": 1,
+        "n_estimators": 100
+      },
+      "unweighted_oof_macro_pr_auc": 0.7723,
+      "unweighted_oof_mean_brier": 0.0017,
+      "unweighted_params": {
+        "class_weight": null,
+        "max_depth": 8,
+        "min_samples_leaf": 1,
+        "n_estimators": 100
+      }
+    },
+    "cv": {
+      "grid_size": 12,
+      "n_splits": 5,
+      "stratified_on": "StratifiedKFold(shuffle=True, random_state=42) on the 'any mode' flag (at least one of twf, hdf, pwf, osf set)"
+    },
+    "dropped_rows": {
+      "reason": "failure == 1 and none of twf, hdf, pwf, osf set",
+      "test_rows": 2000,
+      "train": 7,
+      "train_rows_used": 7993
+    },
+    "features": [
+      "variant_code",
+      "air_temp_k",
+      "process_temp_k",
+      "rotational_speed_rpm",
+      "torque_nm",
+      "tool_wear_min",
+      "delta_t_k",
+      "power_w",
+      "strain_min_nm"
+    ],
+    "labels": [
+      "TWF",
+      "HDF",
+      "PWF",
+      "OSF"
+    ],
+    "model_size_bytes": 1129401,
+    "note": "p_m are unconditional probabilities (non-failure rows kept); training rows with failure == 1 and no mode are dropped, the test set is not filtered",
+    "oof": {
+      "macro_pr_auc": 0.7723,
+      "mean_brier": 0.0017,
+      "per_mode": {
+        "HDF": {
+          "brier": 0.0014,
+          "pr_auc": 0.9918,
+          "precision": 1.0,
+          "recall": 0.8488,
+          "support": 86
+        },
+        "OSF": {
+          "brier": 0.0006,
+          "pr_auc": 0.9977,
+          "precision": 0.9756,
+          "recall": 0.9756,
+          "support": 82
+        },
+        "PWF": {
+          "brier": 0.0005,
+          "pr_auc": 0.9985,
+          "precision": 1.0,
+          "recall": 0.9756,
+          "support": 82
+        },
+        "TWF": {
+          "brier": 0.0042,
+          "pr_auc": 0.1012,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 36
+        }
+      },
+      "recall_per_mode": {
+        "HDF": 0.8488,
+        "OSF": 0.9756,
+        "PWF": 0.9756,
+        "TWF": 0.0
+      },
+      "threshold": 0.5,
+      "top_mode_accuracy": {
+        "accuracy": 1.0,
+        "rows": 243
+      }
+    },
+    "selection_rule": "highest macro average precision over the four modes on out-of-fold probabilities of the training set (modes without positives are skipped); ties go to the first configuration in grid order",
+    "test": {
+      "macro_pr_auc": 0.762,
+      "mean_brier": 0.0018,
+      "per_mode": {
+        "HDF": {
+          "brier": 0.0018,
+          "pr_auc": 0.9844,
+          "precision": 0.9259,
+          "recall": 0.8621,
+          "support": 29
+        },
+        "OSF": {
+          "brier": 0.0005,
+          "pr_auc": 1.0,
+          "precision": 0.9412,
+          "recall": 1.0,
+          "support": 16
+        },
+        "PWF": {
+          "brier": 0.0001,
+          "pr_auc": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 13
+        },
+        "TWF": {
+          "brier": 0.0049,
+          "pr_auc": 0.0635,
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 10
+        }
+      },
+      "recall_per_mode": {
+        "HDF": 0.8621,
+        "OSF": 1.0,
+        "PWF": 1.0,
+        "TWF": 0.0
+      },
+      "threshold": 0.5,
+      "top_mode_accuracy": {
+        "accuracy": 0.9688,
+        "rows": 64
+      }
+    }
+  },
   "random_state": 42,
   "threshold": {
     "brier": {

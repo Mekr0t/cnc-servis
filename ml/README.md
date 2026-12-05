@@ -37,7 +37,7 @@ Outputs (nothing is written to `artifacts/`):
 
 - `reports/metrics.json`: CV (out-of-fold) and test metrics, recall per failure mode, PR-curve points, winner and selection rule
 - `reports/oof_probabilities.parquet`: out-of-fold probabilities per candidate, input for the cost-based threshold; the winner also has a `<winner>_calibrated` column
-- `reports/figures/04_pr_curves.png`, `05_confusion_matrices.png`, `06_cost_vs_threshold.png`, `07_calibration.png`
+- `reports/figures/04_pr_curves.png`, `05_confusion_matrices.png`, `06_cost_vs_threshold.png`, `07_calibration.png`, `08_mode_pr_curves.png`
 
 The winner is chosen by CV PR-AUC (F1 as tie-breaker), never by accuracy. The algorithm comparison (all candidates) is made at threshold 0.5; the deployed threshold is chosen separately (next section).
 
@@ -52,6 +52,33 @@ Done in `train.py` for the winner, on out-of-fold (OOF) probabilities of the tra
 ### For the documentation
 
 The default threshold of 0.5 is not suitable because a missed failure (EUR 1,500) costs 15 times more than a false alarm (EUR 100), so the cost-based threshold of 0.19 lowers the out-of-fold expected cost on the training set from EUR 84,100 at 0.5 to EUR 66,900 (never raising an alarm would cost EUR 406,500); on the test set it gives precision 0.7671, recall 0.8235 and F1 0.7943. The theoretical optimum for perfectly calibrated probabilities is 0.0625; the cost curve is fairly flat around its minimum (EUR 74,400 at 0.06, EUR 70,500 at 0.10, EUR 66,900 at 0.19), so the empirical choice differs from it by only a modest cost. Isotonic calibration was kept because it lowered the out-of-fold Brier score from 0.0089 to 0.0077 (test set, reporting only: 0.0099 to 0.0079).
+
+## Failure-mode model (`train_modes.py`, AI-06)
+
+`train.py` calls `train_modes.py`, so one `python ml/src/train.py` produces everything. It trains one multi-label `RandomForestClassifier` (native multi-output) for the four modes TWF, HDF, PWF, OSF (`rnf` is not modelled), with the `raw_derived` features from `features.py`. It uses the **same** stratified 80/20 split as the binary model (`train.split_indices`), so the test rows are identical.
+
+- **Rows:** all non-failure rows stay in the training data, and the 7 training rows with `failure == 1` but no mode set are dropped (`modes.dropped_rows`; the test set is not filtered). The outputs are therefore **unconditional** probabilities P(mode m fails | reading), not conditional on a failure, because the engine computes `risk_m = p_m x C_fail(m)`.
+- **Selection:** small grid (12 configurations), 5-fold CV stratified on the "any mode" flag; score = macro average precision over the four modes on out-of-fold probabilities. The test set is only reported.
+- **Calibration:** none per mode. The unweighted forest won; `modes.class_weight_comparison` shows that the best `balanced_subsample` configuration has a worse out-of-fold mean Brier score (0.0022 vs 0.0017).
+- **Output format:** `app.ml.inference.mode_probabilities(model, X)` returns one `{"TWF": p, "HDF": p, "PWF": p, "OSF": p}` dict per row. Training and the API use this same function.
+- **Results:** `reports/metrics.json` key `modes` (`oof` and `test`: per-mode `pr_auc`, `brier`, `recall`, `precision` at 0.5, `support`, `recall_per_mode`, `top_mode_accuracy`; `model_size_bytes` of the pickled model) and `reports/figures/08_mode_pr_curves.png`. AI-07 copies `recall_per_mode` into `metadata.json`.
+
+Test set (threshold 0.5), from `metrics.json`:
+
+| Mode | support | PR-AUC | recall | precision | Brier |
+|---|---|---|---|---|---|
+| TWF | 10 | 0.0635 | 0.0 | 0.0 | 0.0049 |
+| HDF | 29 | 0.9844 | 0.8621 | 0.9259 | 0.0018 |
+| PWF | 13 | 1.0 | 1.0 | 1.0 | 0.0001 |
+| OSF | 16 | 1.0 | 1.0 | 0.9412 | 0.0005 |
+
+Top-mode accuracy (rows with exactly one true mode, argmax p_m is that mode): 0.9688 on 64 test rows.
+
+### Why TWF does not work out
+
+TWF has a test PR-AUC of 0.0635 and zero recall at 0.5 (out-of-fold: PR-AUC 0.1012, recall 0.0), while the other three modes are well detected. In the dataset a tool wear failure happens at a random wear between 200 and 240 min (SPEC section 4.4, ADR 0003), so apart from tool wear itself the readings carry almost no signal for it, and a forest cannot separate TWF rows from healthy rows with similar wear. TWF is therefore covered by the deterministic tool-life rule (tool wear against the limit in `features.py`), not by this model; its `p_TWF` should not be used on its own. With only 10 positives in the test set the TWF numbers are also noisy.
+
+## Notes and rules
 
 `ml/requirements.txt` is a stopgap until `backend/requirements.txt` exists (ARCH-02). The final numbers for the documentation must be regenerated in the `trainer` container once ARCH-02 is done.
 
