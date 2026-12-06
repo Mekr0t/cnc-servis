@@ -233,7 +233,7 @@ Each algorithm is tried on two feature sets: `raw` and `raw + derived`. This sho
 4. **Cost-based threshold:** minimize `FN · C_FN + FP · C_FP`, where `C_FN` ⚙️ = €1,500 (average unplanned failure) and `C_FP` ⚙️ = €100 (unnecessary inspection). For perfectly calibrated probabilities the optimum is `C_FP / (C_FP + C_FN) ≈ 0.06`; in practice we determine it empirically from the OOF probabilities. If needed, calibrate (`CalibratedClassifierCV`, isotonic).
 5. SMOTE only as an optional comparison and strictly inside the CV folds (`imblearn.pipeline`), otherwise it causes leakage.
 
-**Indicative results** (quick check: 5-fold stratified CV, threshold 0.5, no tuning; XGBoost replaced by `HistGradientBoosting`). They serve to set expectations; the final numbers come from `train.py`.
+**Indicative results, pre-training quick check (superseded)** (5-fold stratified CV, threshold 0.5, no tuning; XGBoost replaced by `HistGradientBoosting`). The table is kept as a historical record of the expectations set before training. The final results are in `ml/reports/metrics.json` and in report chapter 3 (`docs/report/03-predictive.md`, Tables 3.2–3.5).
 
 | Model | Features | Accuracy | Precision | Recall | F1 | PR-AUC |
 |---|---|---|---|---|---|---|
@@ -244,12 +244,12 @@ Each algorithm is tried on two feature sets: `raw` and `raw + derived`. This sho
 | Random Forest | raw + derived | 0.992 | 0.975 | 0.794 | **0.874** | 0.891 |
 | Gradient boosting | raw + derived | 0.991 | 0.944 | 0.776 | 0.851 | 0.888 |
 
-What this implies for the documentation:
+What this implies for the documentation (final numbers, from `ml/reports/metrics.json`):
 
-- Accuracy is misleading: a model that never predicts a failure has 96.6 %.
-- **Derived features (ΔT, power, strain) raise the Random Forest F1 from 0.65 to 0.87.** This is the contribution of the domain expert.
-- The errors are almost entirely TWF: RF missed 43 of 46 tool wear failures, but only 8/115 HDF, 3/95 PWF, 7/98 OSF and all 9 failures without a mode. TWF is random in the data (tool replacement/failure somewhere between 200 and 240 min), which is why the tool-life rule in §5.4 handles it.
-- Threshold: at 0.3 the recall stays at 0.84 and precision at 0.88; at 0.1 the recall is 0.87, but precision drops to 0.57.
+- Accuracy is misleading: a model that never predicts a failure has an accuracy of 0.966 on the test set (0.9661 in cross-validation).
+- **Derived features (ΔT, power, strain) help the Random Forest.** In cross-validation, Random Forest on raw features has F1 0.6794 and PR-AUC 0.7343; on raw + derived features it has F1 0.856 and PR-AUC 0.8948. This is the contribution of the domain expert.
+- The remaining errors are almost entirely TWF. The deployed model recalls 0.1 of the TWF failures on the test set (10 TWF rows), against 0.9655 for HDF and 1.0 for PWF and OSF; the failure-mode model has a TWF recall of 0.0 on the test set (10 rows). TWF is random in the data (tool replacement/failure somewhere between 200 and 240 min), which is why the tool-life rule in §5.4 handles it.
+- Threshold: the cost-based threshold is 0.19. On the test set it gives precision 0.7671 and recall 0.8235; the same model at 0.5 gives precision 0.9636 and recall 0.7794.
 
 ### 4.5 Artifacts and deployment
 
