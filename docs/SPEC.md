@@ -249,7 +249,7 @@ What this implies for the documentation (final numbers, from `ml/reports/metrics
 - Accuracy is misleading: a model that never predicts a failure has an accuracy of 0.966 on the test set (0.9661 in cross-validation).
 - **Derived features (ΔT, power, strain) help the Random Forest.** In cross-validation, Random Forest on raw features has F1 0.6794 and PR-AUC 0.7343; on raw + derived features it has F1 0.856 and PR-AUC 0.8948. This is the contribution of the domain expert.
 - The remaining errors are almost entirely TWF. The deployed model recalls 0.1 of the TWF failures on the test set (10 TWF rows), against 0.9655 for HDF and 1.0 for PWF and OSF; the failure-mode model has a TWF recall of 0.0 on the test set (10 rows). TWF is random in the data (tool replacement/failure somewhere between 200 and 240 min), which is why the tool-life rule in §5.4 handles it.
-- Threshold: the cost-based threshold is 0.19. On the test set it gives precision 0.7671 and recall 0.8235; the same model at 0.5 gives precision 0.9636 and recall 0.7794.
+- Threshold: the cost-based threshold is 0.19. On the test set the deployed (isotonic-calibrated) model gives precision 0.7671 and recall 0.8235; the uncalibrated Random Forest at the default 0.5 gives precision 0.9636 and recall 0.7794 (for the calibrated model at 0.5, `metrics.json` stores only the expected cost: EUR 22,700, against EUR 19,700 at 0.19).
 
 ### 4.5 Artifacts and deployment
 
