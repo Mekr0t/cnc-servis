@@ -98,10 +98,12 @@ def fleet_kpis(db: Session) -> FleetKpis:
         .ext(distinct_on(Recommendation.machine_id))
         .order_by(Recommendation.machine_id, Recommendation.updated_at.desc())
     ).all()
+    # A completed action with a negative net benefit (it cost more than the
+    # risk it removed) avoided nothing; it does not reduce the avoided loss.
     avoided = db.scalar(
-        select(func.coalesce(func.sum(Recommendation.net_benefit_eur), 0)).where(
-            Recommendation.status == RecommendationStatus.done
-        )
+        select(
+            func.coalesce(func.sum(func.greatest(Recommendation.net_benefit_eur, 0)), 0)
+        ).where(Recommendation.status == RecommendationStatus.done)
     )
     return FleetKpis(
         machine_counts_by_status=StatusCounts(

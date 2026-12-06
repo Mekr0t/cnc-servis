@@ -154,7 +154,9 @@ def test_the_runner_survives_an_api_outage_with_backoff() -> None:
 def test_simulated_failures_post_an_event_and_stop_the_machine() -> None:
     # Overload with a fully worn tool breaks the OSF/TWF rules quickly.
     api = FakeApi([_machine(1, sim_scenario="overload")])
-    runner, _ = _runner(api, sim_failures=True, sim_wear_scale=40)
+    runner, _ = _runner(
+        api, sim_failures=True, sim_wear_scale=40, sim_failure_after_cycles=3
+    )
 
     runner.run(cycles=60)
 
@@ -166,7 +168,9 @@ def test_simulated_failures_post_an_event_and_stop_the_machine() -> None:
 def test_without_the_events_endpoint_failures_are_skipped_quietly() -> None:
     api = FakeApi([_machine(1, sim_scenario="overload")])
     api.event_status = 501
-    runner, _ = _runner(api, sim_failures=True, sim_wear_scale=40)
+    runner, _ = _runner(
+        api, sim_failures=True, sim_wear_scale=40, sim_failure_after_cycles=3
+    )
 
     runner.run(cycles=60)
 
@@ -196,3 +200,23 @@ def test_readings_pass_the_ingest_bounds(variant: str) -> None:
         assert 500 <= r["rotational_speed_rpm"] <= 5000
         assert 0 <= r["torque_nm"] <= 200
         assert 0 <= r["tool_wear_min"] <= 500
+
+
+def test_normal_operation_never_fails() -> None:
+    api = FakeApi([_machine(i) for i in range(1, 7)])
+    runner, _ = _runner(api, sim_failures=True, sim_failure_after_cycles=1)
+
+    runner.run(cycles=200)  # ~3 % of normal readings break a rule
+
+    assert api.events == []
+
+
+def test_a_failure_needs_the_rule_to_hold_for_n_cycles() -> None:
+    api = FakeApi([_machine(1, sim_scenario="overheat")])
+    runner, _ = _runner(api, sim_failures=True, sim_failure_after_cycles=24)
+
+    runner.run(cycles=20)
+    assert api.events == []
+
+    runner.run(cycles=40)
+    assert [body["mode"] for _, body in api.events] == ["HDF"]

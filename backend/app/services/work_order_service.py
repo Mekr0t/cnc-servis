@@ -252,9 +252,10 @@ def update(db: Session, work_order_id: int, body: UpdateWorkOrder) -> WorkOrderO
 
 def complete(db: Session, work_order_id: int, body: CompleteWorkOrder) -> WorkOrderOut:
     """Work order `done`; its recommendation `done`; the machine is back to
-    normal (scenario `normal`, a simulated failure cleared, the other proposed
-    recommendations expire); TOOL_REPLACE increments ``tool_change_seq`` so the
-    simulator resets the tool wear."""
+    normal (scenario `normal`, the other proposed recommendations expire, and
+    a simulated failure is cleared once no corrective work order is open);
+    TOOL_REPLACE increments ``tool_change_seq`` so the simulator resets the
+    tool wear."""
     wo = _open(db, work_order_id)
     now = _now()
     wo.status = WorkOrderStatus.done
@@ -266,12 +267,13 @@ def complete(db: Session, work_order_id: int, body: CompleteWorkOrder) -> WorkOr
         wo.notes = body.notes
     if wo.recommendation is not None:
         wo.recommendation.status = RecommendationStatus.done
+    db.flush()
 
     machine = wo.machine
     machine.sim_scenario = SimScenario.normal
     if wo.action_code == TOOL_REPLACE:
         machine.tool_change_seq += 1
-    if machine.status == MachineStatus.offline:
+    if machine.status == MachineStatus.offline and not _open_corrective(db, machine.id):
         machine.status = MachineStatus.ok
     for reco in _other_proposed(db, machine.id, wo.recommendation_id):
         reco.status = RecommendationStatus.expired
@@ -279,6 +281,19 @@ def complete(db: Session, work_order_id: int, body: CompleteWorkOrder) -> WorkOr
     recommendation_service.refresh_machine_status(db, machine)
     db.commit()
     return work_order_out(wo)
+
+
+def _open_corrective(db: Session, machine_id: int) -> bool:
+    """An open corrective work order keeps a failed machine offline."""
+    return bool(
+        db.scalar(
+            select(WorkOrder.id).where(
+                WorkOrder.machine_id == machine_id,
+                WorkOrder.kind == WorkOrderKind.corrective,
+                WorkOrder.status.not_in(CLOSED),
+            )
+        )
+    )
 
 
 def _other_proposed(

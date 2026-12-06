@@ -76,3 +76,22 @@ def test_a_second_failure_of_an_offline_machine_is_409(
 def test_a_failure_of_an_unknown_machine_is_404(client: TestClient) -> None:
     r = client.post(f"{API}/machines/999999/events", json={"mode": "HDF"})
     assert r.status_code == 404
+
+
+def test_another_work_order_does_not_bring_a_failed_machine_back(
+    client: TestClient, machine: Machine
+) -> None:
+    _fail(client, machine)
+    other = client.post(
+        f"{API}/work-orders",
+        json={
+            "machine_id": machine.id,
+            "action_code": "MONITOR",
+            "kind": "inspection",
+            "priority": "P4",
+        },
+    ).json()
+
+    client.post(f"{API}/work-orders/{other['id']}/complete", json={})
+
+    assert _status(client, machine) == "offline"

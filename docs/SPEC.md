@@ -187,7 +187,7 @@ The full contract (every request and response schema) is the OpenAPI document of
 - `mode_probabilities` always has exactly the keys `TWF`, `HDF`, `PWF`, `OSF`.
 - Recommendations carry `is_primary`; alternatives of the same prediction are separate items with `is_primary = false` and the same `risk_eur`.
 - `factors` of a recommendation: `p_failure`, `most_likely_mode`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `downtime_hours`, `criticality`, `hourly_downtime_cost_eur`, `deadline_hours` (filled by the prescriptive engine).
-- `GET /analytics/fleet` returns `expected_loss_eur` (the expected loss of the fleet) and `avoided_loss_eur`.
+- `GET /analytics/fleet` returns `expected_loss_eur` (the expected loss of the fleet) and `avoided_loss_eur` (the positive `net_benefit_eur` of completed recommendations; a completed action that cost more than the risk it removed counts as 0).
 - `accept` returns the created work order, `reject` the updated recommendation. `PATCH /work-orders/{id}` cannot set `done`; that only happens via `.../complete`. Empty PATCH bodies → 422.
 - Responses denormalize the names the UI shows: `customer_name`, `machine_code`, `action_name`, `technician_name`.
 - `GET /models` is a subset of `ml/reports/metrics.json` plus `active_model` (null without a model); `GET /analytics/dataset` is `ml/reports/eda.json`.
@@ -465,7 +465,7 @@ Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (l
 
 **Scenario dynamics** (`generator.py`): each of `overheat`, `overload`, `power` has an intensity that closes 30 % of the remaining gap per cycle (so charts show a trend) and relaxes the same way after switching back. `overheat` targets air +3.5 K, ΔT 8.0 K with the ΔT fluctuation shrunk to 25 %, speed `N(1300; 50)` independent of torque; `overload` targets torque `N(60; 5)`; `power` picks a branch at its start (torque `N(70; 3)` at speed `N(1450; 40)`, or torque `N(10; 2)` at speed `N(1500; 40)`). `wear` multiplies the wear step by 10 immediately.
 
-**Simulated failures** *(could, `SIM_FAILURES=true`):* the AI4I rules are applied to the generated reading (HDF: ΔT < 8.6 K and speed < 1,380; PWF: power < 3,500 W or > 9,000 W; OSF: strain > 11,000/12,000/13,000 for L/M/H; TWF: wear reaches a random limit of 200–240) → `POST /machines/{id}/events` → machine `offline` + corrective P1 work order.
+**Simulated failures** *(could, `SIM_FAILURES=true`):* the AI4I rules are applied to the generated reading (HDF: ΔT < 8.6 K and speed < 1,380; PWF: power < 3,500 W or > 9,000 W; OSF: strain > 11,000/12,000/13,000 for L/M/H; TWF: wear reaches a random limit of 200–240) → `POST /machines/{id}/events` → machine `offline` + corrective P1 work order (`EMERGENCY_STOP`). In normal operation the rules hit about 3 % of the readings, so a failure needs an active scenario whose rule held for `SIM_FAILURE_AFTER_CYCLES` consecutive cycles (an ignored alert ends in a breakdown). An offline machine sends no readings; completing its last open corrective work order brings it back.
 
 ---
 
@@ -515,6 +515,7 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |
 | `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
 | `SIM_FAILURES` | `false` | Simulated failures (could) |
+| `SIM_FAILURE_AFTER_CYCLES` | `24` | A simulated failure needs a non-normal scenario whose AI4I rule held for this many consecutive cycles (2 min at 5 s) |
 | `SIM_REFRESH_CYCLES` | `1` | `GET /machines` every N cycles: a scenario change applies within N ticks (on Azure with `SIM_TICK_SECONDS=15` keep 1). Back to `normal` (a completed work order) recovers the machine at once |
 | `LOG_LEVEL` | `info` | |
 | `RUN_MIGRATIONS` | `true` | api image only: run `alembic upgrade head` + seed in `entrypoint.sh` before the command. The simulator sets `false` |
