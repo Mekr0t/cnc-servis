@@ -136,18 +136,6 @@ def test_models_report_has_input_ranges(openapi: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize(
     ("method", "path", "body"),
-    [("post", "/machines/1/events", {"mode": "HDF"})],
-)
-def test_stub_returns_501(
-    client: TestClient, method: str, path: str, body: dict[str, Any] | None
-) -> None:
-    r = client.request(method, P + path, json=body)
-    assert r.status_code == 501, r.text
-    assert r.json()["detail"].startswith("Not implemented yet (")
-
-
-@pytest.mark.parametrize(
-    ("method", "path", "body"),
     [
         # what-if input outside the physical bounds
         ("post", "/predict", {**READING, "quality_variant": "M", "torque_nm": 500}),

@@ -3035,7 +3035,7 @@
     },
     "/api/v1/machines/{id}/events": {
       "post": {
-        "description": "Simulated failure (could): machine offline + corrective P1 work order.",
+        "description": "Simulated failure (could): machine offline + corrective P1 work order.\nCompleting the work order brings the machine back.",
         "operationId": "create_event_api_v1_machines__id__events_post",
         "parameters": [
           {
@@ -3079,6 +3079,16 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -3088,16 +3098,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Create Event",

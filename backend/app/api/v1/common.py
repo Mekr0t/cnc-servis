@@ -1,11 +1,11 @@
-"""Shared router pieces: query parameters, documented error responses, stubs."""
+"""Shared router pieces: dependencies, query parameters, documented errors."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any, NoReturn
+from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, Query, Request, status
+from fastapi import Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -62,17 +62,3 @@ UNAVAILABLE: dict[int | str, dict[str, Any]] = {
         "description": "The training reports are not available",
     }
 }
-NOT_IMPLEMENTED: dict[int | str, dict[str, Any]] = {
-    status.HTTP_501_NOT_IMPLEMENTED: {
-        "model": ErrorResponse,
-        "description": "Contract only, implemented in a later task",
-    }
-}
-
-
-def not_implemented(task: str) -> NoReturn:
-    """Stub body of a contract-only endpoint (ARCH-05)."""
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail=f"Not implemented yet ({task})",
-    )

@@ -11,9 +11,16 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import ActionCatalog, Machine, Recommendation, Technician, WorkOrder
+from app.models import (
+    ActionCatalog,
+    Machine,
+    MachineEvent,
+    Recommendation,
+    Technician,
+    WorkOrder,
+)
 from app.schemas.catalog import ActionType
-from app.schemas.common import MachineStatus, SimScenario
+from app.schemas.common import MachineStatus, Priority, SimScenario
 from app.schemas.recommendations import (
     AcceptRecommendation,
     RecommendationOut,
@@ -284,3 +291,37 @@ def _other_proposed(
     if exclude_id is not None:
         query = query.where(Recommendation.id != exclude_id)
     return db.scalars(query).all()
+
+
+# --- simulated failures (SPEC §6, could) ---
+
+# The corrective action of a simulated failure: an immediate service intervention.
+FAILURE_ACTION = "EMERGENCY_STOP"
+
+
+def record_failure(db: Session, machine_id: int, mode: str) -> MachineEvent:
+    """A simulated failure: the machine goes `offline` and gets a corrective P1
+    work order. Completing that work order brings it back (``complete``).
+
+    A machine that is already offline gets no second work order (409).
+    """
+    machine = _get(db, Machine, machine_id, "Machine")
+    assert isinstance(machine, Machine)
+    if machine.status == MachineStatus.offline:
+        raise ConflictError(f"Machine {machine_id} is already offline")
+    now = _now()
+    event = MachineEvent(machine_id=machine.id, type="failure", mode=mode, ts=now)
+    db.add(event)
+    db.add(
+        WorkOrder(
+            machine_id=machine.id,
+            action_code=FAILURE_ACTION,
+            kind=WorkOrderKind.corrective,
+            priority=Priority.P1,
+            status=WorkOrderStatus.new,
+            notes=f"Simulated {mode} failure at {now:%Y-%m-%d %H:%M:%S} UTC",
+        )
+    )
+    machine.status = MachineStatus.offline
+    db.commit()
+    return event

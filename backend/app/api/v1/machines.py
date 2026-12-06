@@ -5,22 +5,21 @@ from typing import Any
 from fastapi import APIRouter, status
 
 from app.api.v1.common import (
+    CONFLICT,
     NO_MODEL,
     NOT_FOUND,
-    NOT_IMPLEMENTED,
     Db,
     Limit,
     Models,
     Offset,
     SeriesLimit,
     Since,
-    not_implemented,
 )
 from app.schemas.events import MachineEventIn, MachineEventOut
 from app.schemas.machines import MachineDetail, MachineSummary, UpdateMachine
 from app.schemas.predictions import IngestResult, MachinePrediction
 from app.schemas.readings import MachineReading, ReadingIn
-from app.services import machine_service, prediction_service
+from app.services import machine_service, prediction_service, work_order_service
 
 router = APIRouter(prefix="/machines", tags=["machines"])
 
@@ -82,8 +81,9 @@ def list_predictions(
     "/{id}/events",
     status_code=status.HTTP_201_CREATED,
     response_model=MachineEventOut,
-    responses=NOT_FOUND | NOT_IMPLEMENTED,
+    responses=NOT_FOUND | CONFLICT,
 )
-def create_event(id: int, body: MachineEventIn) -> MachineEventOut:
-    """Simulated failure (could): machine offline + corrective P1 work order."""
-    not_implemented("ARCH-09")
+def create_event(id: int, body: MachineEventIn, db: Db) -> Any:
+    """Simulated failure (could): machine offline + corrective P1 work order.
+    Completing the work order brings the machine back."""
+    return work_order_service.record_failure(db, id, body.mode)
