@@ -9,14 +9,15 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
-from app.ml import explain
-from app.ml.explain import build_explainer, top_factors
-from app.ml.features import FEATURES, LEAKAGE_COLUMNS, build_features
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold
 from xgboost import XGBClassifier
+
+from app.ml import explain
+from app.ml.explain import build_explainer, top_factors
+from app.ml.features import FEATURES, LEAKAGE_COLUMNS, build_features
 
 
 def make_data(n: int = 600, seed: int = 0) -> tuple[pd.DataFrame, pd.Series]:
