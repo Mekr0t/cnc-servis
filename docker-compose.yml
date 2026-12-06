@@ -90,7 +90,7 @@ services:
     volumes:
       - ./ml:/workspace/ml
       - ./data:/workspace/data
-    command: ["python", "ml/src/train.py"]
+    command: ["python", "ml/src/train.py", "--artifacts-dir", "ml/artifacts/current"]
 
 volumes:
   db-data:
