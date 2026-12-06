@@ -84,3 +84,25 @@ jobs:
           if [ -f backend/Dockerfile ] && [ -f frontend/Dockerfile ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
       - if: steps.check.outputs.present == 'true'
         run: docker compose build
+
+  e2e:
+    # The hand-in check (ARCH-10): a clean checkout, cp .env.example .env,
+    # docker compose up --build, then the demo through the REST API only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - name: Model
+        # Uses the committed ml/artifacts/current; without one, trains a quick model.
+        run: |
+          if [ ! -f ml/artifacts/current/model_binary.joblib ]; then
+            docker compose --profile train run --rm trainer sh -c \
+              "python ml/src/clean.py && python ml/src/train.py --quick --artifacts-dir ml/artifacts/current"
+          fi
+      - run: docker compose up -d --build --wait db api simulator
+      - run: docker compose exec -T api python - < scripts/smoke_test.py
+      - if: failure()
+        run: docker compose logs --no-color --tail 200
+      - if: always()
+        run: docker compose down -v
