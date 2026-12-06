@@ -124,7 +124,7 @@ export function TwinScene({ model, state, motion, onReady, onUnavailable }: {
       <directionalLight position={[-4, 3, -3]} intensity={0.7} />
       {model.parts.map((part) => <ModelPart key={part.center.join(',')} part={part} />)}
       <ToolAssembly model={model} state={state} motion={motion} />
-      <gridHelper args={[10, 20, '#91a5a9', '#c5d0d1']} />
+      <gridHelper position={[0, -0.01, 0]} args={[10, 20, '#91a5a9', '#c5d0d1']} />
     </Canvas>
   );
 }

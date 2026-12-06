@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { orderSurfaces } from './twin-depth';
 import { orient, spindleGlow, spindleParts, toolPart, type Part, type Point3, type TwinModel } from './twin-model';
 import type { TwinState } from './twin-state';
 
@@ -18,17 +19,18 @@ function project([x, y, z]: Point3): string {
   return `${horizontal.toFixed(1)},${vertical.toFixed(1)}`;
 }
 
-type Face = { points: string; depth: number; color: string; brightness: number; edge: boolean };
+type Face = { vertices: Point3[]; normal: Point3; color: string; brightness: number; cutterPhase?: number };
 
-function visibleFace(vertices: Point3[], color: string, edge: boolean): Face[] {
+function visibleFace(vertices: Point3[], color: string, cutterPhase?: number): Face[] {
   const [a, b, c] = vertices;
   const [x, y, z] = sub(b, a);
   const [u, v, w] = sub(c, a);
   const normal: Point3 = [y * w - z * v, z * u - x * w, x * v - y * u];
   if (dot(normal, camera) <= 0.00001) return [];
-  const brightness = 0.7 + 0.33 * Math.max(0, dot(normal, light) / Math.hypot(...normal));
-  const depth = vertices.reduce((total, point) => total + dot(point, camera), 0) / vertices.length;
-  return [{ points: vertices.map(project).join(' '), depth, color, brightness, edge }];
+  const length = Math.hypot(...normal);
+  const unitNormal: Point3 = [normal[0] / length, normal[1] / length, normal[2] / length];
+  const brightness = 0.7 + 0.33 * Math.max(0, dot(unitNormal, light));
+  return [{ vertices, normal: unitNormal, color, brightness, cutterPhase }];
 }
 
 function partFaces(part: Part): Face[] {
@@ -39,7 +41,7 @@ function partFaces(part: Part): Face[] {
       [-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z],
     ];
     return [[3, 2, 6, 7], [2, 1, 5, 6], [7, 6, 5, 4]].flatMap((side) =>
-      visibleFace(side.map((index) => add(part.center, corners[index])), part.color, true));
+      visibleFace(side.map((index) => add(part.center, corners[index])), part.color));
   }
   const segments = 16;
   const ring = (radius: number, y: number) => Array.from({ length: segments }, (_, index) => {
@@ -50,9 +52,10 @@ function partFaces(part: Part): Face[] {
   const bottom = ring(part.radii[1], -part.height / 2);
   const sides = top.flatMap((vertex, index) => {
     const next = (index + 1) % segments;
-    return visibleFace([bottom[index], vertex, top[next], bottom[next]], part.color, false);
+    const phase = part.color === 'tool' ? index / segments : undefined;
+    return visibleFace([bottom[index], vertex, top[next], bottom[next]], part.color, phase);
   });
-  return [...sides, ...visibleFace(top.slice().reverse(), part.color, false), ...visibleFace(bottom, part.color, false)];
+  return [...sides, ...visibleFace(top.slice().reverse(), part.color), ...visibleFace(bottom, part.color)];
 }
 
 function shade(color: string, brightness: number): string {
@@ -77,17 +80,20 @@ export function TwinDiagram({ model, state, motion }: { model: TwinModel; state:
     const cylinders = [...spindleParts.map(({ glow, ...part }) => ({
       ...part, color: glow ? 'glow' : part.color,
     })), { ...toolPart, color: 'tool' }];
-    return [
+    return orderSurfaces([
       ...model.parts.flatMap(partFaces),
       ...cylinders.flatMap(({ y, radii, height, color }) => partFaces({
         kind: 'cylinder', center: mountedPoint(model, [0, y, 0]),
         radii: [radii[0] * scale, radii[1] * scale], height: height * scale, axis, color,
       })),
-    ].sort((a, b) => a.depth - b.depth);
+    ]).map((face) => ({
+      points: face.vertices.map(project).join(' '), color: face.color, brightness: face.brightness,
+      phase: face.cutterPhase,
+    }));
   }, [model]);
   const glow = spindleGlow(state.heat, state.coolingLimited);
-  const animated = motion && state.revolutionsPerSecond > 0;
-  const flute: Point3[] = [[0.04, -0.59, 0.076], [-0.035, -0.72, 0.085], [0.03, -0.86, 0.084], [-0.027, -0.96, 0.077]];
+  const turnDuration = motion && state.revolutionsPerSecond > 0
+    ? Math.max(0.35, 1 / state.revolutionsPerSecond) : null;
   const warning = Array.from({ length: 24 }, (_, index) => {
     const angle = index * 2 * Math.PI / 24;
     return project(mountedPoint(model, [0.46 * Math.cos(angle), -0.4, 0.46 * Math.sin(angle)]));
@@ -100,16 +106,20 @@ export function TwinDiagram({ model, state, motion }: { model: TwinModel; state:
           return <polyline key={points} points={points} />;
         })}
       </g>
-      {faces.map((face, index) => (
-        <polygon key={index} points={face.points}
-          fill={face.color === 'tool' ? state.toolColor : face.color === 'glow' ? glow : shade(face.color, face.brightness)}
-          stroke={face.edge ? shade(face.color, face.brightness * 0.7) : undefined}
-          strokeWidth=".65" strokeLinejoin="round" />
-      ))}
-      <polyline points={flute.map((point) => project(mountedPoint(model, point))).join(' ')}
-        fill="none" stroke="#eff4ee" strokeWidth="1.5" strokeDasharray="4 2"
-        className={animated ? 'twin-tool-motion' : undefined}
-        style={animated ? { animationDuration: 1 / state.revolutionsPerSecond + 's' } : undefined} />
+      {faces.map((face, index) => {
+        const isCutter = face.color === 'tool';
+        const duration = face.phase === undefined ? null : turnDuration;
+        const color = isCutter ? state.toolColor : face.color === 'glow' ? glow : shade(face.color, face.brightness);
+        return <polygon key={index} points={face.points} fill={color} stroke={color} strokeWidth=".25" strokeLinejoin="round"
+          className={duration === null ? undefined : 'twin-cutter-sheen'}
+          style={isCutter ? {
+            filter: `brightness(${face.brightness})`,
+            ...(duration !== null && face.phase !== undefined ? {
+              animationDuration: `${duration}s`,
+              animationDelay: `${-face.phase * duration}s`,
+            } : {}),
+          } : undefined} />;
+      })}
       {state.urgent && <polygon points={warning.join(' ')} className={motion ? 'twin-warning-motion' : undefined}
         fill="none" stroke="#ac352c" strokeWidth="2.6" strokeDasharray="5 3" />}
     </svg>

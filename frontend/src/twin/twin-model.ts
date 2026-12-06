@@ -33,8 +33,8 @@ function base(width: number, depth: number): Part[] {
   return [
     ...[-1, 1].flatMap((side) => [-1, 1].map((end) =>
       box([side * (width / 2 - 0.5), 0.07, end * (depth / 2 - 0.55)], [0.55, 0.14, 0.42], recess))),
-    box([0, 0.24, 0], [width, 0.32, depth], frame),
-    box([0, 0.44, 0], [width - 0.16, 0.14, depth - 0.12]),
+    box([0, 0.27, 0], [width, 0.26, depth], frame),
+    box([0, 0.455, 0], [width - 0.16, 0.11, depth - 0.12]),
   ];
 }
 
@@ -47,17 +47,22 @@ function consoleAt(x: number, y: number, z: number, scale = 1): Part[] {
 }
 
 function table(x: number, z: number, width: number, depth: number): Part[] {
+  const halfGroove = 0.022;
+  const grooves = [-0.32, -0.16, 0, 0.16, 0.32].map((lane) => lane * depth);
+  const starts = [-depth / 2, ...grooves.map((lane) => lane + halfGroove)];
+  const ends = [...grooves.map((lane) => lane - halfGroove), depth / 2];
   return [
-    box([x, 0.57, z], [width - 0.18, 0.15, depth - 0.13], frame),
-    box([x, 0.71, z], [width, 0.15, depth]),
-    ...[-0.32, -0.16, 0, 0.16, 0.32].map((lane) =>
-      box([x, 0.79, z + lane * depth], [width - 0.12, 0.012, 0.028], frame)),
+    box([x, 0.575, z], [width - 0.18, 0.13, depth - 0.13], frame),
+    box([x, 0.69, z], [width, 0.1, depth]),
+    ...grooves.map((lane) => box([x, 0.7425, z + lane], [width, 0.005, halfGroove * 2], frame)),
+    ...starts.map((start, i) => box([x, 0.7625, z + (start + ends[i]) / 2],
+      [width, 0.045, ends[i] - start])),
   ];
 }
 
 function vise(x: number, z: number, scale = 1): Part[] {
   return [
-    box([x, 0.83, z], [1.32 * scale, 0.075, 0.78 * scale], frame),
+    box([x, 0.8225, z], [1.32 * scale, 0.075, 0.78 * scale], frame),
     ...[-1, 1].map((side) => box([x + side * 0.49 * scale, 0.95, z], [0.18 * scale, 0.18, 0.69 * scale])),
     box([x, 0.965, z], [0.79 * scale, 0.2, 0.54 * scale], bright),
   ];
@@ -69,13 +74,14 @@ const vertical: TwinModel = {
   spindle: { center: [0.52, 2.25, 0.12], axis: 'y', scale: 1 },
   parts: [
     ...base(4.45, 2.65),
-    box([-1.42, 1.53, -0.38], [0.9, 2.07, 1.15], frame),
+    box([-1.42, 1.545, -0.38], [0.9, 2.07, 1.15], frame),
     box([-1.42, 1.59, 0.215], [0.54, 1.72, 0.05], enamel),
     ...[-1.59, -1.25].map((x) => box([x, 1.59, 0.25], [0.04, 1.57, 0.035])),
     box([-0.48, 2.53, 0.05], [2.76, 0.54, 1.35], enamel),
     box([-0.48, 2.81, 0.05], [2.7, 0.05, 1.29], bright),
     box([0.52, 2.22, 0.12], [0.82, 0.08, 0.83], frame),
-    ...consoleAt(-0.13, 2.54, 0.75),
+    box([-1.42, 1.875, 0.27], [0.61, 0.43, 0.145], frame),
+    ...consoleAt(-1.42, 1.9, 0.349, 0.63),
     ...table(0.52, 0.12, 2.06, 1.68),
     ...vise(0.52, 0.12),
   ],
@@ -93,16 +99,16 @@ const fiveAxis: TwinModel = {
     box([0, 3.105, -0.43], [4.12, 0.05, 1.68], bright),
     box([0, 2.535, 0.08], [0.82, 0.13, 0.78], frame),
     ...consoleAt(1.37, 2.85, 0.45, 0.86),
-    box([0, 0.64, 0.24], [2.64, 0.23, 1.65], frame),
+    box([0, 0.625, 0.24], [2.64, 0.23, 1.65], frame),
     ...[-0.94, 0.94].flatMap((x) => [
-      box([x, 0.94, 0.24], [0.33, 0.56, 1.0], enamel),
+      box([x, 0.98, 0.24], [0.33, 0.48, 1.0], enamel),
       cylinder([x, 1.14, 0.24], 0.33, 0.36, steel, 'x'),
       cylinder([x + 0.19, 1.14, 0.24], 0.2, 0.035, bright, 'x'),
     ]),
     cylinder([0, 1.022, 0.19], 0.72, 0.2, frame),
     cylinder([0, 1.14, 0.19], 0.63, 0.065, steel),
     cylinder([0, 1.18, 0.19], 0.49, 0.024, bright),
-    box([0, 1.29, 0.12], [0.58, 0.19, 0.49], bright),
+    box([0, 1.287, 0.12], [0.58, 0.19, 0.49], bright),
   ],
 };
 
@@ -120,27 +126,32 @@ const horizontal: TwinModel = {
     box([0.25, 1.62, -0.97], [1.03, 0.8, 0.36], enamel),
     ...consoleAt(-1.56, 2.12, 0.33, 0.72),
     ...table(0.25, 0.65, 2.4, 1.52),
-    cylinder([0.25, 0.86, 0.88], 0.65, 0.135, frame),
-    cylinder([0.25, 0.947, 0.88], 0.56, 0.04, steel),
-    box([0.25, 1.23, 0.96], [0.49, 0.54, 0.49], frame),
-    box([0.25, 1.56, 0.85], [0.55, 0.43, 0.5], bright),
-    ...[-0.33, 0.33].map((side) => box([0.25 + side, 1.44, 0.81], [0.15, 0.37, 0.46])),
+    cylinder([0.25, 0.8525, 0.62], 0.65, 0.135, frame),
+    cylinder([0.25, 0.94, 0.62], 0.56, 0.04, steel),
+    box([0.25, 1.215, 0.62], [0.83, 0.51, 0.49], frame),
+    box([0.25, 1.62, 0.57], [0.55, 0.30, 0.48], bright),
+    ...[-0.35, 0.35].map((side) => box([0.25 + side, 1.595, 0.59], [0.15, 0.25, 0.42])),
   ],
 };
 
 const compact: TwinModel = {
   id: 'CM 400',
   label: 'Compact milling machine',
-  spindle: { center: [0.33, 1.85, 0.13], axis: 'y', scale: 0.72 },
+  spindle: { center: [0.12, 1.8, 0.17], axis: 'y', scale: 0.68 },
   parts: [
-    ...base(3.35, 2.03),
-    box([-0.89, 1.28, -0.27], [0.62, 1.54, 0.79], frame),
-    box([-0.89, 1.41, 0.142], [0.38, 1.19, 0.055], enamel),
-    box([-0.22, 2.07, -0.02], [1.95, 0.42, 0.91], '#779894'),
-    box([-0.22, 2.3, -0.02], [1.89, 0.04, 0.87], bright),
-    ...consoleAt(-0.11, 2.08, 0.455, 0.74),
-    ...table(0.33, 0.17, 1.61, 1.18),
-    ...vise(0.33, 0.13, 0.74),
+    ...base(3.1, 2.12),
+    box([-0.23, 1.19, -0.6], [0.66, 1.36, 0.61], frame),
+    box([-0.23, 1.28, -0.272], [0.46, 1.24, 0.055], enamel),
+    ...[-0.4, -0.06].map((x) => box([x, 1.27, -0.235], [0.044, 1.13, 0.034])),
+    box([0, 1.985, -0.15], [1.12, 0.37, 1.02], '#779894'),
+    box([0.12, 1.815, 0.17], [0.5, 0.12, 0.44], frame),
+    cylinder([0.06, 2.19, -0.18], 0.29, 0.04, steel),
+    cylinder([0.06, 2.415, -0.18], 0.225, 0.41, frame),
+    ...[2.26, 2.335, 2.41, 2.485, 2.56].map((y) => cylinder([0.06, y, -0.18], 0.251, 0.025)),
+    cylinder([0.06, 2.635, -0.18], 0.203, 0.065, '#779894'),
+    ...consoleAt(-0.94, 0.295, 1.079, 0.65),
+    ...table(0.12, 0.23, 1.52, 1.06),
+    ...vise(0.12, 0.17, 0.74),
   ],
 };
 

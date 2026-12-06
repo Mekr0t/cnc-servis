@@ -374,16 +374,21 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
 .twin-readings > div[data-warning='true'] dd > span:not(.status-badge) { color: var(--tone-danger); font-weight: 650; }
 .twin-tool-swatch { display: inline-block; margin-inline-end: .3rem; width: .68rem; height: .68rem; border-radius: 50%;
   border: 1px solid #50636a; vertical-align: baseline; }
-.twin-tool-motion { animation-name: twin-rotate; animation-iteration-count: infinite; animation-timing-function: linear; }
+.twin-cutter-sheen { animation-name: twin-cutter-turn; animation-iteration-count: infinite; animation-timing-function: linear; }
 .twin-warning-motion { animation: twin-warning-pulse 2s ease-in-out infinite; }
-@keyframes twin-rotate { to { stroke-dashoffset: -12; } }
+@keyframes twin-cutter-turn {
+  0%, 100% { filter: brightness(.79); }
+  32% { filter: brightness(1.09); }
+  52% { filter: brightness(.93); }
+  74% { filter: brightness(.83); }
+}
 @keyframes twin-warning-pulse { 50% { opacity: .48; } }
 @media (min-width: 64rem) {
   .twin-layout { grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .twin-scene-layer { transition: none; }
-  .twin-tool-motion, .twin-warning-motion { animation: none; }
+  .twin-cutter-sheen, .twin-warning-motion { animation: none; }
 }
 
 .record-meta {
