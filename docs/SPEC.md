@@ -175,6 +175,22 @@ One item per stored prediction. `ts` is the timestamp of the reading, `model_ver
 
 `top_factors` is filled only for predictions with `failure_probability >= threshold` (§4.6); below the threshold it is `null`, and the UI shows an empty state.
 
+### Contract v1 (ARCH-05)
+
+The full contract (every request and response schema) is the OpenAPI document of the API. Its snapshot `backend/openapi.json` is committed: `python -m app.openapi` regenerates it, and a test fails when it is out of date, so every contract change shows up as a diff in the PR. The frontend generates its types from it (`npm run gen:api`). Decisions on top of the table above:
+
+- Path parameters are named `{id}`. List endpoints take `?limit=&offset=` (default 100, at most 1000). Time series (`/readings`, `/predictions`) return the latest `limit` items (default 200, at most 1000) sorted by `ts` ascending, and `since` is exclusive (`ts > since`).
+- `POST /machines/{id}/readings` takes only the measured values (+ optional `source`, default `simulator`). `quality_variant` comes from the machine and `ts` is set by the server. Response: `{reading_id, prediction, recommendations}`.
+- Inputs of the ingest and of `/predict` are validated against physical bounds (the same as `clean.py`: air 270–330 K, process 280–340 K, 500–5,000 rpm, 0–200 Nm, 0–500 min) → 422 outside them. The what-if sliders use the narrower training ranges `input_ranges` from `GET /models`.
+- `mode_probabilities` always has exactly the keys `TWF`, `HDF`, `PWF`, `OSF`.
+- Recommendations carry `is_primary`; alternatives of the same prediction are separate items with `is_primary = false` and the same `risk_eur`.
+- `factors` of a recommendation: `p_failure`, `most_likely_mode`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `downtime_hours`, `criticality`, `hourly_downtime_cost_eur`, `deadline_hours` (filled by the prescriptive engine).
+- `GET /analytics/fleet` returns `expected_loss_eur` (the expected loss of the fleet) and `avoided_loss_eur`.
+- `accept` returns the created work order, `reject` the updated recommendation. `PATCH /work-orders/{id}` cannot set `done`; that only happens via `.../complete`. Empty PATCH bodies → 422.
+- Responses denormalize the names the UI shows: `customer_name`, `machine_code`, `action_name`, `technician_name`.
+- `GET /models` is a subset of `ml/reports/metrics.json` plus `active_model` (null without a model); `GET /analytics/dataset` is `ml/reports/eda.json`.
+- Errors: `{"detail": "..."}`; for 422 `detail` is FastAPI's list of validation errors. 404 unknown id, 409 not allowed in the current status, 503 no active model.
+
 ---
 
 ## 4. Machine learning *(owner: Roman)*
