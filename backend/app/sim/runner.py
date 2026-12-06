@@ -4,6 +4,8 @@
 machine to ``POST /machines/{id}/readings``; every ``SIM_REFRESH_CYCLES`` cycles
 it reads ``GET /machines`` to follow ``sim_scenario``, ``quality_variant`` and
 ``tool_change_seq`` (a completed TOOL_REPLACE resets the simulated tool wear).
+A scenario fades in gradually; going back to ``normal`` recovers at once, because
+completing a work order sets it (the fault was fixed).
 It never touches the DB. The telemetry itself comes from ``generator.py``.
 """
 
@@ -12,7 +14,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -46,7 +48,7 @@ class SimSettings(BaseSettings):
     sim_wear_scale: float = 0.2
     sim_failures: bool = False
     # GET /machines every N cycles: a scenario change applies within N ticks.
-    sim_refresh_cycles: int = 5
+    sim_refresh_cycles: int = 1
     sim_seed: int | None = None
 
 
@@ -93,6 +95,10 @@ class Fleet:
                 sim.state = generator.reset_tool(sim.state)
                 sim.twf_limit_min = generator.draw_twf_limit(self.rng)
             if m["sim_scenario"] != sim.scenario:
+                if m["sim_scenario"] == "normal":
+                    # Back to normal = the fault was fixed (a completed work
+                    # order sets it): recover at once instead of fading out.
+                    sim.state = recovered(sim.state)
                 logger.info(
                     "%s: scenario %s -> %s", sim.code, sim.scenario, m["sim_scenario"]
                 )
@@ -122,6 +128,11 @@ class Fleet:
             )
             out.append((sim, reading))
         return out
+
+
+def recovered(state: generator.MachineState) -> generator.MachineState:
+    """The state without any scenario effect (all intensities zero)."""
+    return replace(state, intensity=(0.0,) * len(generator.BLENDED_SCENARIOS))
 
 
 def failure_mode(sim: SimMachine, reading: Mapping[str, Any]) -> str | None:
