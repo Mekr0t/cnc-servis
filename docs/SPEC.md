@@ -87,7 +87,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | POST | `/machines/{id}/readings` | **Reading ingest** → store reading → prediction → prescription → store everything → return the prediction with recommendations |
 | GET | `/machines/{id}/readings?since=&limit=` | Time series for charts: the latest `limit` readings (default 200), after `since` if given, sorted by `ts` ascending |
 | GET | `/machines/{id}/predictions?since=&limit=` | Probability history: the latest `limit` predictions (default 200), after `since` if given, sorted by `ts` ascending; item format below |
-| POST | `/machines/{id}/events` | *(could)* simulated failure |
+| POST | `/machines/{id}/events` | *(could)* simulated failure: body `{mode}` → `machine_events` row, corrective P1 `EMERGENCY_STOP` work order, machine `offline` (409 if already offline) |
 | POST | `/predict` | **What-if**: stateless prediction + recommendations, **stores nothing** |
 | GET | `/recommendations?status=&priority=&machine_id=` | List of recommendations |
 | POST | `/recommendations/{id}/accept` | Body: `{technician_id?, planned_for?, note?}` → creates a `work_order`, the recommendation moves to `accepted` |
@@ -98,7 +98,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/actions` | Action catalog |
 | GET | `/technicians` | Technicians |
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
-| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added), avoided loss (sum of `net_benefit_eur` of completed ones) |
+| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added), avoided loss (sum of the positive `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
 
 ### Example: `POST /api/v1/predict`
@@ -197,7 +197,7 @@ The full contract (every request and response schema) is the OpenAPI document of
 
 - `accept` creates the work order with the recommendation's action and priority. The kind follows the action type: `immediate` → `corrective`, `preventive` → `preventive`, `parameter` and `planning` → `parameter_change`, `monitoring` → `inspection`. A new work order is `planned` when it has a technician or a date, otherwise `new`.
 - `PATCH /work-orders/{id}` to `in_progress` sets `started_at`. Cancelling the work order of a recommendation moves the recommendation to `rejected` ("work order cancelled"), so the engine may propose the action again. A `done` or `cancelled` work order cannot change any more (409).
-- `complete`: work order `done` (`completed_at`, `started_at` if missing), its recommendation `done`, machine `sim_scenario = normal`, `TOOL_REPLACE` → `tool_change_seq += 1`, a simulated failure (`offline`) is cleared, and the machine's other `proposed` recommendations expire (the machine has just been serviced; new readings propose again if still needed).
+- `complete`: work order `done` (`completed_at`, `started_at` if missing), its recommendation `done`, machine `sim_scenario = normal`, `TOOL_REPLACE` → `tool_change_seq += 1`, a simulated failure (`offline`) is cleared once no corrective work order of the machine is open, and the machine's other `proposed` recommendations expire (the machine has just been serviced; new readings propose again if still needed).
 - After every change the machine status is recomputed (§2).
 - `PATCH /machines/{id}` with a new `criticality` also sets its `hourly_downtime_cost_eur` (§5.3).
 
