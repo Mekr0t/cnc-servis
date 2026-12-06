@@ -440,7 +440,7 @@ Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (l
 
 **Cycle (every `SIM_TICK_SECONDS`):**
 
-1. Once every 5 cycles `GET /machines` → `sim_scenario`, `quality_variant`, `tool_change_seq` for each machine.
+1. Every `SIM_REFRESH_CYCLES` cycles (default: every cycle) `GET /machines` → `sim_scenario`, `quality_variant`, `tool_change_seq`, `status` for each machine. An `offline` machine (simulated failure) sends nothing. A scenario fades in gradually; switching back to `normal` (a completed work order does that) recovers the machine at once.
 2. If `tool_change_seq` has increased → tool wear of that machine = 0.
 3. For each machine generate a reading and `POST /machines/{id}/readings`.
 
@@ -510,10 +510,12 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
 | `REPORTS_DIR` | `/reports` | `metrics.json` and `eda.json` of the training (`GET /models`, `GET /analytics/dataset`), copied into the image |
 | `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
+| `API_URL` | `http://api:8000/api/v1` | simulator only: base URL of the API (on Azure the internal FQDN of the `api` app) |
 | `SIM_ENABLED` | `true` | Enable the simulator |
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |
 | `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
 | `SIM_FAILURES` | `false` | Simulated failures (could) |
+| `SIM_REFRESH_CYCLES` | `1` | `GET /machines` every N cycles: a scenario change applies within N ticks (on Azure with `SIM_TICK_SECONDS=15` keep 1). Back to `normal` (a completed work order) recovers the machine at once |
 | `LOG_LEVEL` | `info` | |
 | `RUN_MIGRATIONS` | `true` | api image only: run `alembic upgrade head` + seed in `entrypoint.sh` before the command. The simulator sets `false` |
 
