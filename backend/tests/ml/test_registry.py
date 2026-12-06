@@ -18,11 +18,12 @@ import numpy as np
 import pandas as pd
 import pytest
 import sklearn
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import RandomForestClassifier
+
 from app.ml.features import FEATURES, build_features
 from app.ml.inference import MODE_LABELS, failure_probability, mode_probabilities
 from app.ml.registry import ModelBundle, load_model_bundle
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.ensemble import RandomForestClassifier
 
 BINARY_FILE = "model_binary.joblib"
 MODES_FILE = "model_modes.joblib"

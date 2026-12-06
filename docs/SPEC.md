@@ -473,6 +473,7 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `DB_PORT` / `API_PORT` / `WEB_PORT` | 5433 / 8000 / 8080 | Ports on the host |
 | `API_UPSTREAM` | `http://api:8000` | web only: nginx proxy target for `/api/`. On Azure the internal FQDN of the `api` app |
 | `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
+| `REPORTS_DIR` | `/reports` | `metrics.json` and `eda.json` of the training (`GET /models`, `GET /analytics/dataset`), copied into the image |
 | `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
 | `SIM_ENABLED` | `true` | Enable the simulator |
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |

@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://cnc:cnc@localhost:5433/cnc"
     model_dir: Path = Path("/models/current")
+    # metrics.json and eda.json of the training (GET /models, /analytics/dataset)
+    reports_dir: Path = Path("/reports")
     # Comma-separated list of allowed origins (the Vite dev server by default).
     cors_origins: str = "http://localhost:5173"
     log_level: str = "info"
