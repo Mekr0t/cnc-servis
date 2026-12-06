@@ -13,7 +13,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
 from app.sim.generator import VARIANTS, initial_state, step
 
 SEED = 42

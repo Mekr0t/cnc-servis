@@ -96,6 +96,8 @@ The API-side loader is `backend/app/ml/registry.py` (`load_model_bundle(model_di
 
 ## Notes and rules
 
+CI (job `ml`) runs `ruff check .`, `ruff format --check .` and `pytest` in `ml/` with `backend/requirements.txt`, `requirements-dev.txt` and `requirements-ml.txt`, i.e. the trainer image's libraries; the ruff configuration is `ml/pyproject.toml`. In Docker: `docker compose --profile train run --rm --entrypoint "" -v "$PWD:/repo" -w /repo/ml trainer pytest`.
+
 `ml/requirements.txt` is a stopgap until `backend/requirements.txt` exists (ARCH-02). The final numbers for the documentation must be regenerated in the `trainer` container once ARCH-02 is done.
 
 Rules:
