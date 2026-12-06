@@ -318,6 +318,15 @@ Implementation: `backend/app/ml/explain.py` (`build_explainer(model, features)`,
 - **Fallback:** if `TreeExplainer` does not support the model or SHAP raises (at build time or per call), the explainer switches to `method == "importance"`: contributions are the global `feature_importances_`, identical for every row (importance-weighted, not row specific); `value` is still the row's value. Models without importances give an empty list. Explaining never makes `/predict` fail.
 - **Does SHAP surface the derived features?** `ml/src/explain_check.py` writes `ml/reports/shap.json` and `figures/09_shap_importance.png` (test split, labels only group the report): see `ml/README.md`.
 
+Implementation: `backend/app/ml/explain.py` (`build_explainer(model, features)`, `top_factors(explainer, x, k=3)`).
+
+- **Built once:** the explainer is created when the model is loaded (building it copies the trees, so it is not done per request). Explaining one row with a built explainer must stay far below a 500 ms budget (`backend/tests/ml/test_explain.py` asserts this on forests of the training size); `ml/src/explain_check.py` prints the measured per-row time on the machine it runs on, but it is not stored in `shap.json` because it varies by machine.
+- **Calibrated model:** the exported binary model is a `CalibratedClassifierCV`, which `TreeExplainer` cannot take directly. Each inner fitted forest (`calibrated_classifiers_[i].estimator`) is explained and the class-1 SHAP values are averaged. `contribution` is therefore in the **uncalibrated forest probability** space: expected value plus the sum of all contributions equals the mean inner-forest probability, not the calibrated `failure_probability`. Isotonic calibration is monotonic, so the ranking of the factors is meaningful, but the numbers do not add up to the displayed probability (the UI should present them as relative influence, not as percentage points of `failure_probability`).
+- **Other models:** a plain random forest is explained directly (probability units); XGBoost uses the explainer's default output (log-odds units).
+- **Only positive contributions** are returned, sorted descending, so there can be fewer than 3 items. `value` is the feature value of the explained row (K, rpm, Nm, min, W as in the API).
+- **Fallback:** if `TreeExplainer` does not support the model or SHAP raises (at build time or per call), the explainer switches to `method == "importance"`: contributions are the global `feature_importances_`, identical for every row (importance-weighted, not row specific); `value` is still the row's value. Models without importances give an empty list. Explaining never makes `/predict` fail.
+- **Does SHAP surface the derived features?** `ml/src/explain_check.py` writes `ml/reports/shap.json` and `figures/09_shap_importance.png` (test split, labels only group the report): see `ml/README.md`.
+
 ---
 
 ## 5. Prescriptive maintenance *(owner: Martin)*
