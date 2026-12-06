@@ -527,6 +527,23 @@
         "title": "Derived",
         "type": "object"
       },
+      "DummyReport": {
+        "description": "DummyClassifier (always \"no failure\"): the baseline of every metric.",
+        "properties": {
+          "cv": {
+            "$ref": "#/components/schemas/Scores"
+          },
+          "test": {
+            "$ref": "#/components/schemas/TestScores"
+          }
+        },
+        "required": [
+          "cv",
+          "test"
+        ],
+        "title": "DummyReport",
+        "type": "object"
+      },
       "ErrorResponse": {
         "description": "Error body of 4xx/5xx responses (FastAPI standard). For 422 `detail` is a\nlist of validation errors instead (`HTTPValidationError`).",
         "properties": {
@@ -539,6 +556,29 @@
           "detail"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExpectedCost": {
+        "properties": {
+          "at_0_5": {
+            "title": "At 0 5",
+            "type": "number"
+          },
+          "at_threshold": {
+            "title": "At Threshold",
+            "type": "number"
+          },
+          "never_alarm": {
+            "title": "Never Alarm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at_threshold",
+          "at_0_5",
+          "never_alarm"
+        ],
+        "title": "ExpectedCost",
         "type": "object"
       },
       "Factors": {
@@ -1357,8 +1397,7 @@
             "$ref": "#/components/schemas/DatasetSplit"
           },
           "dummy": {
-            "$ref": "#/components/schemas/TestScores",
-            "description": "DummyClassifier on the test set"
+            "$ref": "#/components/schemas/DummyReport"
           },
           "input_ranges": {
             "$ref": "#/components/schemas/InputRanges"
@@ -2032,6 +2071,37 @@
         "title": "TestScores",
         "type": "object"
       },
+      "ThresholdCostPoint": {
+        "properties": {
+          "cost_eur": {
+            "description": "FN * c_fn_eur + FP * c_fp_eur",
+            "title": "Cost Eur",
+            "type": "number"
+          },
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "threshold": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "threshold",
+          "cost_eur",
+          "fn",
+          "fp"
+        ],
+        "title": "ThresholdCostPoint",
+        "type": "object"
+      },
       "ThresholdReport": {
         "properties": {
           "c_fn_eur": {
@@ -2046,6 +2116,18 @@
             "title": "Calibration",
             "type": "string"
           },
+          "curve": {
+            "description": "expected cost per threshold (the cost-vs-threshold chart)",
+            "items": {
+              "$ref": "#/components/schemas/ThresholdCostPoint"
+            },
+            "title": "Curve",
+            "type": "array"
+          },
+          "expected_cost_eur": {
+            "$ref": "#/components/schemas/ExpectedCost",
+            "description": "expected cost on the data of `selected_on`"
+          },
           "pr_curve": {
             "anyOf": [
               {
@@ -2055,7 +2137,12 @@
                 "type": "null"
               }
             ],
-            "description": "PR curve of the winner"
+            "description": "PR curve of the winner (the same as its entry in candidates)"
+          },
+          "selected_on": {
+            "description": "data and rule the threshold was chosen on",
+            "title": "Selected On",
+            "type": "string"
           },
           "test": {
             "$ref": "#/components/schemas/TestScores"
@@ -2080,8 +2167,10 @@
           "calibration",
           "c_fn_eur",
           "c_fp_eur",
-          "test",
-          "pr_curve"
+          "selected_on",
+          "expected_cost_eur",
+          "curve",
+          "test"
         ],
         "title": "ThresholdReport",
         "type": "object"
