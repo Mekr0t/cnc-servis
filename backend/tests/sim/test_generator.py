@@ -88,6 +88,8 @@ def normal_df() -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def ai4i() -> pd.DataFrame:
+    if not AI4I_CSV.is_file():
+        pytest.skip(f"AI4I dataset not found at {AI4I_CSV} (data/ is not mounted)")
     return pd.read_csv(AI4I_CSV, encoding="utf-8-sig")
 
 
