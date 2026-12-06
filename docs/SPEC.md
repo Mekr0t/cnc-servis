@@ -193,6 +193,14 @@ The full contract (every request and response schema) is the OpenAPI document of
 - `GET /models` is a subset of `ml/reports/metrics.json` plus `active_model` (null without a model); `GET /analytics/dataset` is `ml/reports/eda.json`.
 - Errors: `{"detail": "..."}`; for 422 `detail` is FastAPI's list of validation errors. 404 unknown id, 409 not allowed in the current status, 503 no active model (or, for `GET /models` and `GET /analytics/dataset`, no training reports in `REPORTS_DIR`).
 
+### Dispatcher workflow (ARCH-07)
+
+- `accept` creates the work order with the recommendation's action and priority. The kind follows the action type: `immediate` → `corrective`, `preventive` → `preventive`, `parameter` and `planning` → `parameter_change`, `monitoring` → `inspection`. A new work order is `planned` when it has a technician or a date, otherwise `new`.
+- `PATCH /work-orders/{id}` to `in_progress` sets `started_at`. Cancelling the work order of a recommendation moves the recommendation to `rejected` ("work order cancelled"), so the engine may propose the action again. A `done` or `cancelled` work order cannot change any more (409).
+- `complete`: work order `done` (`completed_at`, `started_at` if missing), its recommendation `done`, machine `sim_scenario = normal`, `TOOL_REPLACE` → `tool_change_seq += 1`, a simulated failure (`offline`) is cleared, and the machine's other `proposed` recommendations expire (the machine has just been serviced; new readings propose again if still needed).
+- After every change the machine status is recomputed (§2).
+- `PATCH /machines/{id}` with a new `criticality` also sets its `hourly_downtime_cost_eur` (§5.3).
+
 ---
 
 ## 4. Machine learning *(owner: Roman)*

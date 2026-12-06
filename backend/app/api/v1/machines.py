@@ -20,30 +20,27 @@ from app.schemas.events import MachineEventIn, MachineEventOut
 from app.schemas.machines import MachineDetail, MachineSummary, UpdateMachine
 from app.schemas.predictions import IngestResult, MachinePrediction
 from app.schemas.readings import MachineReading, ReadingIn
-from app.services import prediction_service
+from app.services import machine_service, prediction_service
 
 router = APIRouter(prefix="/machines", tags=["machines"])
 
 
-@router.get("", response_model=list[MachineSummary], responses=NOT_IMPLEMENTED)
-def list_machines(limit: Limit = 100, offset: Offset = 0) -> list[MachineSummary]:
+@router.get("", response_model=list[MachineSummary])
+def list_machines(db: Db, limit: Limit = 100, offset: Offset = 0) -> Any:
     """Machines with the latest reading, prediction and primary recommendation."""
-    not_implemented("ARCH-07")
+    return machine_service.list_summaries(db, limit, offset)
 
 
-@router.get(
-    "/{id}", response_model=MachineDetail, responses=NOT_FOUND | NOT_IMPLEMENTED
-)
-def get_machine(id: int) -> MachineDetail:
-    not_implemented("ARCH-07")
+@router.get("/{id}", response_model=MachineDetail, responses=NOT_FOUND)
+def get_machine(id: int, db: Db) -> Any:
+    return machine_service.detail(db, id)
 
 
-@router.patch(
-    "/{id}", response_model=MachineDetail, responses=NOT_FOUND | NOT_IMPLEMENTED
-)
-def patch_machine(id: int, body: UpdateMachine) -> MachineDetail:
-    """Change criticality, quality variant or simulator scenario (demo control)."""
-    not_implemented("ARCH-07")
+@router.patch("/{id}", response_model=MachineDetail, responses=NOT_FOUND)
+def patch_machine(id: int, body: UpdateMachine, db: Db) -> Any:
+    """Change criticality, quality variant or simulator scenario (demo control).
+    A new criticality also sets its hourly downtime cost (SPEC §5.3)."""
+    return machine_service.update(db, id, body)
 
 
 @router.post(
