@@ -902,6 +902,7 @@
             "$ref": "#/components/schemas/MachineStatus"
           },
           "tool_change_seq": {
+            "description": "incremented by a completed TOOL_REPLACE; the simulator resets the tool wear when it grows (SPEC §6)",
             "title": "Tool Change Seq",
             "type": "integer"
           }
@@ -915,13 +916,13 @@
           "quality_variant",
           "status",
           "sim_scenario",
+          "tool_change_seq",
           "latest_reading",
           "latest_prediction",
           "primary_recommendation",
           "customer_id",
           "model",
           "hourly_downtime_cost_eur",
-          "tool_change_seq",
           "installed_at"
         ],
         "title": "MachineDetail",
@@ -1184,6 +1185,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/MachineStatus"
+          },
+          "tool_change_seq": {
+            "description": "incremented by a completed TOOL_REPLACE; the simulator resets the tool wear when it grows (SPEC §6)",
+            "title": "Tool Change Seq",
+            "type": "integer"
           }
         },
         "required": [
@@ -1195,6 +1201,7 @@
           "quality_variant",
           "status",
           "sim_scenario",
+          "tool_change_seq",
           "latest_reading",
           "latest_prediction",
           "primary_recommendation"
