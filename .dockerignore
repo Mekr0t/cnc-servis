@@ -1,5 +1,5 @@
 # Build context of the backend image is the repo root (backend/Dockerfile).
-# Only backend/ and ml/artifacts/current/ are copied; keep everything else out.
+# Only backend/, ml/artifacts/current/ and the ml/reports JSON files are copied.
 .git
 .github
 .env
@@ -15,3 +15,6 @@ docs
 scripts
 ml/*
 !ml/artifacts
+!ml/reports
+ml/reports/figures
+ml/reports/*.parquet

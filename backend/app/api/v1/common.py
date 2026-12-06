@@ -5,15 +5,26 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, NoReturn
 
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.db import get_db
 from app.schemas.common import ErrorResponse
+from app.services.model_service import ModelRuntime
 
 MAX_LIMIT = 1000
 
 Db = Annotated[Session, Depends(get_db)]
+AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
+def get_model_runtime(request: Request) -> ModelRuntime:
+    """The model bundle loaded at startup (app.main lifespan)."""
+    return request.app.state.model_runtime
+
+
+Models = Annotated[ModelRuntime, Depends(get_model_runtime)]
 
 Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT, description="page size")]
 Offset = Annotated[int, Query(ge=0)]
@@ -43,6 +54,12 @@ NO_MODEL: dict[int | str, dict[str, Any]] = {
     status.HTTP_503_SERVICE_UNAVAILABLE: {
         "model": ErrorResponse,
         "description": "No active model is loaded",
+    }
+}
+UNAVAILABLE: dict[int | str, dict[str, Any]] = {
+    status.HTTP_503_SERVICE_UNAVAILABLE: {
+        "model": ErrorResponse,
+        "description": "The training reports are not available",
     }
 }
 NOT_IMPLEMENTED: dict[int | str, dict[str, Any]] = {

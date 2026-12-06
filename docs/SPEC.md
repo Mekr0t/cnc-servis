@@ -191,7 +191,7 @@ The full contract (every request and response schema) is the OpenAPI document of
 - `accept` returns the created work order, `reject` the updated recommendation. `PATCH /work-orders/{id}` cannot set `done`; that only happens via `.../complete`. Empty PATCH bodies → 422.
 - Responses denormalize the names the UI shows: `customer_name`, `machine_code`, `action_name`, `technician_name`.
 - `GET /models` is a subset of `ml/reports/metrics.json` plus `active_model` (null without a model); `GET /analytics/dataset` is `ml/reports/eda.json`.
-- Errors: `{"detail": "..."}`; for 422 `detail` is FastAPI's list of validation errors. 404 unknown id, 409 not allowed in the current status, 503 no active model.
+- Errors: `{"detail": "..."}`; for 422 `detail` is FastAPI's list of validation errors. 404 unknown id, 409 not allowed in the current status, 503 no active model (or, for `GET /models` and `GET /analytics/dataset`, no training reports in `REPORTS_DIR`).
 
 ---
 
@@ -301,7 +301,7 @@ ml/reports/
 `input_ranges` holds the min and max of the five raw numeric inputs (K, rpm, Nm, min) over the training split, computed by `train.py` and copied unchanged into `metadata.json` (the values above are illustrative). The what-if screen (§7) bounds its sliders to `input_ranges`, served by `GET /models`. Older metadata without the key still loads (`input_ranges` is `None`).
 
 - The artifacts in `current/` are **committed** (target < 20 MB; for RF limit `max_depth` / `n_estimators`) so that `docker compose up` works from a clean clone without training.
-- At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it.
+- At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it (the binary and the modes row of the bundle; the previous version is deactivated). Without artifacts the API still starts and the prediction endpoints answer 503. For inference the forests run single-threaded (`n_jobs=1`): for one reading the thread pool of `n_jobs=-1` costs more than the prediction (≈240 ms → ≈45 ms), the probabilities do not change.
 - Training: `docker compose --profile train run --rm trainer` (runs `python ml/src/train.py --artifacts-dir ml/artifacts/current`; without `--artifacts-dir` the script exports nothing). It uses the same image as the API, hence the same library versions. The exported models are fitted on the training split (the one the test metrics describe); `binary` is the calibrated variant iff `calibration` is `isotonic`. Export fails if the artifacts exceed 20 MB.
 - For the hosted deployment the artifacts are baked into the api image (§8), so no volume is needed on Azure.
 
@@ -395,6 +395,8 @@ def recommend(pred, reading, machine, catalog, cfg) -> list[Recommendation]:
 The rationale (`rationale.py`) builds a sentence from a template: probability and threshold → most likely mode and the values that cause it (from `derived`) → expected loss → action, cost, downtime, net benefit → priority and deadline. For the tool-life rule: "The tool has run for 185 min, 15 min remain until the 200 min limit…".
 
 **Persistence (in the service layer, not in the engine):** for each (machine, action) pair there is at most 1 open recommendation. If the action is recommended again, the record is updated (a higher priority escalates, a lower one does not change it) and `miss_count = 0`. If it is not recommended, `miss_count += 1`; after `EXPIRE_AFTER_MISSES` a `proposed` recommendation moves to `expired`. An accepted (`accepted`) one is never changed automatically.
+
+**Interface (ARCH-06):** `engine.recommend(pred, reading, machine, catalog, now, cfg) -> EngineResult(priority, recommendations)` with the input and output types in `engine.py`; `recommendation_service.persist` stores the result as described above, then the machine status is recomputed (§2). Until DOM-04 the engine implements steps 1, 2 and 5 only (every non-P4 prediction gets the `MONITOR` fallback); DOM-04 adds steps 3, 4 and 6 and the rationale templates without changing the interface.
 
 ### 5.5 Worked example (for the documentation)
 
@@ -498,6 +500,7 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `DB_PORT` / `API_PORT` / `WEB_PORT` | 5433 / 8000 / 8080 | Ports on the host |
 | `API_UPSTREAM` | `http://api:8000` | web only: nginx proxy target for `/api/`. On Azure the internal FQDN of the `api` app |
 | `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
+| `REPORTS_DIR` | `/reports` | `metrics.json` and `eda.json` of the training (`GET /models`, `GET /analytics/dataset`), copied into the image |
 | `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
 | `SIM_ENABLED` | `true` | Enable the simulator |
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |

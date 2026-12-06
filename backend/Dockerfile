@@ -17,6 +17,8 @@ RUN pip install -r requirements.txt -r requirements-dev.txt
 FROM base AS api
 COPY backend/ /app/
 COPY ml/artifacts/current/ /models/current/
+# Training reports for GET /models and GET /analytics/dataset
+COPY ml/reports/metrics.json ml/reports/eda.json /reports/
 EXPOSE 8000
 ENTRYPOINT ["sh", "/app/entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
