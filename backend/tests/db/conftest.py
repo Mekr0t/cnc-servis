@@ -9,15 +9,21 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+from support import FakeBinary, FakeModes, Fakes, fake_bundle
 
+from app.api.v1.common import get_model_runtime
 from app.core.db import get_db, get_engine
 from app.main import app
+from app.models import Machine
+from app.seed import seed
+from app.services.model_service import ModelRuntime
 
 
 @pytest.fixture(scope="session")
@@ -54,3 +60,24 @@ def client(db: Session) -> Iterator[TestClient]:
             yield c
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def fakes(client: TestClient) -> Iterator[Fakes]:
+    f = Fakes(FakeBinary(), FakeModes())
+    runtime = ModelRuntime(fake_bundle(f.binary, f.modes), Path("/fake"))
+    app.dependency_overrides[get_model_runtime] = lambda: runtime
+    yield f
+    app.dependency_overrides.pop(get_model_runtime, None)
+
+
+@pytest.fixture
+def machine(db: Session) -> Machine:
+    """CNC-02 of a freshly seeded fleet: criticality B, variant M."""
+    db.execute(
+        text("TRUNCATE action_catalog, customers, machines, technicians CASCADE")
+    )
+    seed(db)
+    m = db.scalars(select(Machine).where(Machine.code == "CNC-02")).one()
+    assert (m.criticality, m.quality_variant) == ("B", "M")
+    return m

@@ -2809,6 +2809,7 @@
     },
     "/api/v1/analytics/fleet": {
       "get": {
+        "description": "Machine counts by status, open recommendations by priority, expected and\navoided loss.",
         "operationId": "fleet_kpis_api_v1_analytics_fleet_get",
         "responses": {
           "200": {
@@ -2820,16 +2821,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Fleet Kpis",
@@ -2914,16 +2905,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Machines",
@@ -2976,16 +2957,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Get Machine",
@@ -2994,7 +2965,7 @@
         ]
       },
       "patch": {
-        "description": "Change criticality, quality variant or simulator scenario (demo control).",
+        "description": "Change criticality, quality variant or simulator scenario (demo control).\nA new criticality also sets its hourly downtime cost (SPEC §5.3).",
         "operationId": "patch_machine_api_v1_machines__id__patch",
         "parameters": [
           {
@@ -3047,16 +3018,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Patch Machine",
@@ -3586,16 +3547,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Recommendations",
@@ -3669,16 +3620,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Accept Recommendation",
@@ -3752,16 +3693,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Reject Recommendation",
@@ -3798,6 +3729,7 @@
     },
     "/api/v1/work-orders": {
       "get": {
+        "description": "Newest first.",
         "operationId": "list_work_orders_api_v1_work_orders_get",
         "parameters": [
           {
@@ -3882,16 +3814,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Work Orders",
@@ -3942,16 +3864,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Create Work Order",
@@ -3962,7 +3874,7 @@
     },
     "/api/v1/work-orders/{id}": {
       "patch": {
-        "description": "Change status, technician or date. `done` only via .../complete.",
+        "description": "Change status, technician or date. `done` only via .../complete.\nCancelling the work order of a recommendation rejects the recommendation.",
         "operationId": "patch_work_order_api_v1_work_orders__id__patch",
         "parameters": [
           {
@@ -4025,16 +3937,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Patch Work Order",
@@ -4045,7 +3947,7 @@
     },
     "/api/v1/work-orders/{id}/complete": {
       "post": {
-        "description": "Work order `done`, recommendation `done`, machine back to `normal`;\nTOOL_REPLACE also increments the machine's tool_change_seq.",
+        "description": "Work order `done`, recommendation `done`, machine back to normal;\nTOOL_REPLACE also increments the machine's tool_change_seq.",
         "operationId": "complete_work_order_api_v1_work_orders__id__complete_post",
         "parameters": [
           {
@@ -4108,16 +4010,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Complete Work Order",

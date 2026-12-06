@@ -6,13 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.api.v1.common import (
-    NOT_IMPLEMENTED,
-    UNAVAILABLE,
-    AppSettings,
-    Db,
-    not_implemented,
-)
+from app.api.v1.common import UNAVAILABLE, AppSettings, Db
 from app.schemas.analytics import DatasetAnalysis, FleetKpis
 from app.schemas.ml_models import ModelsReport
 from app.services import insights_service
@@ -31,11 +25,12 @@ def get_models(db: Db, settings: AppSettings) -> Any:
 @router.get(
     "/analytics/fleet",
     response_model=FleetKpis,
-    responses=NOT_IMPLEMENTED,
     tags=["analytics"],
 )
-def fleet_kpis() -> FleetKpis:
-    not_implemented("ARCH-07")
+def fleet_kpis(db: Db) -> Any:
+    """Machine counts by status, open recommendations by priority, expected and
+    avoided loss."""
+    return insights_service.fleet_kpis(db)
 
 
 @router.get(
