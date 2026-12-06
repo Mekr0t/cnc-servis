@@ -85,8 +85,8 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/machines/{id}` | Machine detail |
 | PATCH | `/machines/{id}` | Change `criticality`, `quality_variant`, `sim_scenario` (demo control) |
 | POST | `/machines/{id}/readings` | **Reading ingest** → store reading → prediction → prescription → store everything → return the prediction with recommendations |
-| GET | `/machines/{id}/readings?since=&limit=` | Time series for charts |
-| GET | `/machines/{id}/predictions?since=&limit=` | Probability history |
+| GET | `/machines/{id}/readings?since=&limit=` | Time series for charts: the latest `limit` readings (default 200), after `since` if given, sorted by `ts` ascending |
+| GET | `/machines/{id}/predictions?since=&limit=` | Probability history: the latest `limit` predictions (default 200), after `since` if given, sorted by `ts` ascending; item format below |
 | POST | `/machines/{id}/events` | *(could)* simulated failure |
 | POST | `/predict` | **What-if**: stateless prediction + recommendations, **stores nothing** |
 | GET | `/recommendations?status=&priority=&machine_id=` | List of recommendations |
@@ -98,7 +98,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/actions` | Action catalog |
 | GET | `/technicians` | Technicians |
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
-| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, sum of `risk_eur` of open recommendations, avoided loss (sum of `net_benefit_eur` of completed ones) |
+| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
 
 ### Example: `POST /api/v1/predict`
@@ -123,7 +123,7 @@ Response (probability values are illustrative):
 
 ```json
 {
-  "model_version": "2026-12-09-rf-v1",
+  "model_version": "2026-12-09T1400-rf",
   "failure_probability": 0.72,
   "threshold": 0.30,
   "is_failure_predicted": true,
@@ -151,6 +151,31 @@ Response (probability values are illustrative):
   ]
 }
 ```
+
+### Example: `GET /api/v1/machines/{id}/predictions` item
+
+One item per stored prediction. `ts` is the timestamp of the reading, `model_version` and `threshold` come from the model that made the prediction (`ml_models`), so old points keep the threshold they were judged by after a retrain.
+
+```json
+{
+  "id": 1842,
+  "reading_id": 1842,
+  "ts": "2026-12-10T10:42:05Z",
+  "model_version": "2026-12-09-rf-v1",
+  "failure_probability": 0.72,
+  "threshold": 0.30,
+  "is_failure_predicted": true,
+  "mode_probabilities": {"TWF": 0.02, "HDF": 0.68, "PWF": 0.03, "OSF": 0.05},
+  "derived": {"delta_t_k": 8.3, "power_w": 7175, "strain_min_nm": 7322, "tool_life_remaining_min": 60},
+  "top_factors": [
+    {"feature": "delta_t_k", "value": 8.3, "contribution": 0.31},
+    {"feature": "rotational_speed_rpm", "value": 1310, "contribution": 0.22},
+    {"feature": "torque_nm", "value": 52.3, "contribution": 0.07}
+  ]
+}
+```
+
+`top_factors` is filled only for predictions with `failure_probability >= threshold` (§4.6); below the threshold it is `null`, and the UI shows an empty state.
 
 ### Contract v1 (ARCH-05)
 
@@ -257,22 +282,27 @@ ml/reports/
 └── figures/*.png       # images for the documentation
 ```
 
-`metadata.json`:
+`metadata.json` (written by `ml/src/export.py`; every number is copied from `reports/metrics.json`, the metrics are test-set values at the chosen threshold):
 
 ```json
 {
-  "version": "2026-12-09-rf-v1",
+  "version": "2026-12-09T1400-rf",
   "trained_at": "2026-12-09T14:00:00Z",
   "sklearn_version": "x.y.z",
-  "binary": {"algorithm": "RandomForestClassifier", "features": ["..."], "threshold": 0.30, "metrics": {"f1": 0.0, "pr_auc": 0.0}},
-  "modes":  {"algorithm": "RandomForestClassifier", "labels": ["TWF", "HDF", "PWF", "OSF"], "metrics": {"recall_per_mode": {}}},
-  "dataset": {"name": "AI4I 2020", "rows": 10000, "positives": 339}
+  "versions": {"xgboost": "x.y.z", "numpy": "x.y.z", "pandas": "x.y.z", "python": "x.y.z"},
+  "binary": {"algorithm": "RandomForestClassifier", "calibration": "isotonic", "features": ["..."], "threshold": 0.19, "metrics": {"f1": 0.0, "pr_auc": 0.0, "precision": 0.0, "recall": 0.0, "brier": 0.0, "cv_pr_auc": 0.0}},
+  "modes":  {"algorithm": "RandomForestClassifier", "labels": ["TWF", "HDF", "PWF", "OSF"], "features": ["..."], "metrics": {"recall_per_mode": {}, "pr_auc_per_mode": {}, "top_mode_accuracy": 0.0}},
+  "dataset": {"name": "AI4I 2020", "rows": 10000, "positives": 339},
+  "input_ranges": {"split": "train", "columns": {"air_temp_k": {"min": 295.3, "max": 304.5}, "process_temp_k": {"min": 305.7, "max": 313.8}, "rotational_speed_rpm": {"min": 1168, "max": 2886}, "torque_nm": {"min": 3.8, "max": 76.6}, "tool_wear_min": {"min": 0, "max": 253}}},
+  "files": {"model_binary.joblib": 0, "model_modes.joblib": 0}
 }
 ```
 
+`input_ranges` holds the min and max of the five raw numeric inputs (K, rpm, Nm, min) over the training split, computed by `train.py` and copied unchanged into `metadata.json` (the values above are illustrative). The what-if screen (§7) bounds its sliders to `input_ranges`, served by `GET /models`. Older metadata without the key still loads (`input_ranges` is `None`).
+
 - The artifacts in `current/` are **committed** (target < 20 MB; for RF limit `max_depth` / `n_estimators`) so that `docker compose up` works from a clean clone without training.
 - At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it.
-- Training: `docker compose --profile train run --rm trainer`. It uses the same image as the API, hence the same library versions.
+- Training: `docker compose --profile train run --rm trainer` (runs `python ml/src/train.py --artifacts-dir ml/artifacts/current`; without `--artifacts-dir` the script exports nothing). It uses the same image as the API, hence the same library versions. The exported models are fitted on the training split (the one the test metrics describe); `binary` is the calibrated variant iff `calibration` is `isotonic`. Export fails if the artifacts exceed 20 MB.
 - For the hosted deployment the artifacts are baked into the api image (§8), so no volume is needed on Azure.
 
 ### 4.6 Explainability *(should)*
@@ -408,6 +438,7 @@ Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (l
 
 - air: AR(1) around 300 K, `air = 300 + 0.995·(air − 300) + N(0; 0.2)` → standard deviation ≈ 2 K
 - process: `air + 10 + offset`, the offset is AR(1) with a standard deviation ≈ 1 K (in the data ΔT: mean 10.0, std 1.0)
+  The offset is `-0.35·(air − 300) + AR(1) (phi 0.95)`, so that ΔT keeps std 1 K and the process std matches the data (1.5 K); see `ml/reports/sim_check.json`.
 - torque: `N(40; 10)`, clipped to ≥ 3 Nm
 - speed: `1540 − 16·(torque − 40) + N(0; 80)` (in the data the speed–torque correlation is −0.875)
 - wear: `+ {L: 2, M: 3, H: 5} × SIM_WEAR_SCALE` per cycle
@@ -421,6 +452,8 @@ Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (l
 | `overload` | torque `N(60; 5)` | OSF (strain grows), possibly PWF |
 | `power` | torque ≈ 70 Nm and speed ≈ 1,450 (power > 9,000 W), or torque ≈ 10 Nm (power < 3,500 W) | PWF |
 | `wear` | `SIM_WEAR_SCALE × 10` | TWF (tool-life rule), later OSF |
+
+**Scenario dynamics** (`generator.py`): each of `overheat`, `overload`, `power` has an intensity that closes 30 % of the remaining gap per cycle (so charts show a trend) and relaxes the same way after switching back. `overheat` targets air +3.5 K, ΔT 8.0 K with the ΔT fluctuation shrunk to 25 %, speed `N(1300; 50)` independent of torque; `overload` targets torque `N(60; 5)`; `power` picks a branch at its start (torque `N(70; 3)` at speed `N(1450; 40)`, or torque `N(10; 2)` at speed `N(1500; 40)`). `wear` multiplies the wear step by 10 immediately.
 
 **Simulated failures** *(could, `SIM_FAILURES=true`):* the AI4I rules are applied to the generated reading (HDF: ΔT < 8.6 K and speed < 1,380; PWF: power < 3,500 W or > 9,000 W; OSF: strain > 11,000/12,000/13,000 for L/M/H; TWF: wear reaches a random limit of 200–240) → `POST /machines/{id}/events` → machine `offline` + corrective P1 work order.
 
