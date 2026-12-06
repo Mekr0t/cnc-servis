@@ -109,7 +109,9 @@ Contributions are in the uncalibrated forest probability space (mean over the 5 
 - **Per mode (mean SHAP among true failures of that mode, top feature):** HDF rotational_speed_rpm 0.1808 then delta_t_k 0.1726; PWF power_w 0.2396 then torque_nm 0.1867; OSF strain_min_nm 0.2293; TWF tool_wear_min 0.0740 (only 10 rows, and the model hardly detects TWF, see above).
 - **Share of flagged test rows (73 rows with probability at or above the threshold 0.19) whose top 3 contain the feature:** delta_t_k 0.411, power_w 0.1781, strain_min_nm 0.2603 overall. By true mode: HDF rows contain delta_t_k in 0.9643 (28 flagged rows), PWF rows power_w in 1.0 (13 rows), OSF rows strain_min_nm in 1.0 (16 rows); TWF has a single flagged row.
 
-So each derived feature is the leading explanation of the failure mode it encodes (delta_t_k for HDF, power_w for PWF, strain_min_nm for OSF).
+So the derived features surface in the top 3 for the modes they encode: delta_t_k for 96 % of flagged HDF rows (it is second by mean SHAP, behind rotational_speed_rpm), power_w for all flagged PWF rows (first by mean SHAP) and strain_min_nm for all flagged OSF rows (first by mean SHAP).
+
+The script refits the winner and fails if its test PR-AUC or F1 at the threshold differ from `metrics.json` (`threshold.test`) by more than 1e-4; both values are recorded in `shap.json` (`refit_check`). It also prints the per-row explanation time (machine dependent, not stored).
 
 ## Notes and rules
 

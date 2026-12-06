@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +44,7 @@ from app.ml.explain import Explainer, build_explainer, top_factors  # noqa: E402
 from app.ml.features import build_features  # noqa: E402
 from sklearn.base import BaseEstimator  # noqa: E402
 from sklearn.calibration import CalibratedClassifierCV  # noqa: E402
+from sklearn.metrics import average_precision_score, f1_score  # noqa: E402
 from sklearn.model_selection import StratifiedKFold  # noqa: E402
 
 DEFAULT_METRICS = t.DEFAULT_REPORTS / "metrics.json"
@@ -49,6 +52,8 @@ MODES: list[str] = ["twf", "hdf", "pwf", "osf"]
 TOP_K = 3
 KEY_FEATURES: list[str] = ["delta_t_k", "power_w", "strain_min_nm"]
 DECIMALS = t.DECIMALS
+VERIFY_TOLERANCE = 1e-4
+LATENCY_ROWS = 30
 
 
 def rebuild_winner(
@@ -83,8 +88,15 @@ def _r(v: float) -> float:
 
 
 def analyse(
-    df: pd.DataFrame, metrics: dict[str, Any]
-) -> tuple[dict[str, Any], Explainer]:
+    df: pd.DataFrame, metrics: dict[str, Any], verify: bool = True
+) -> tuple[dict[str, Any], Explainer, pd.DataFrame]:
+    """Refit the winner, explain the test split and build the report dict.
+
+    With ``verify`` the refit must reproduce the test PR-AUC and F1 (at the
+    deployed threshold) recorded in ``metrics["threshold"]["test"]`` within
+    ``VERIFY_TOLERANCE``, otherwise ``RuntimeError`` is raised. Returns
+    (report, explainer, test feature frame).
+    """
     idx_train, idx_test = t.split_indices(df)
     model, cols = rebuild_winner(df, metrics, idx_train)
     x_test = build_features(df).loc[idx_test, cols]
@@ -95,6 +107,20 @@ def analyse(
     proba = model.predict_proba(x_test)[:, 1]
     factors = top_factors(explainer, x_test, TOP_K)
     flagged = proba >= threshold
+
+    y_test = df.loc[idx_test, "failure"].astype(int)
+    refit = {
+        "pr_auc": _r(average_precision_score(y_test, proba)),
+        "f1": _r(f1_score(y_test, flagged.astype(int))),
+    }
+    reported = {k: float(metrics["threshold"]["test"][k]) for k in refit}
+    if verify:
+        for k, v in refit.items():
+            if abs(v - reported[k]) > VERIFY_TOLERANCE:
+                raise RuntimeError(
+                    f"refit does not reproduce the winner: test {k} {v} vs "
+                    f"{reported[k]} in metrics.json"
+                )
 
     labels = df.loc[idx_test, MODES]  # grouping only, never a feature
     mean_abs = np.abs(contrib).mean(axis=0)
@@ -136,6 +162,11 @@ def analyse(
         "n_test_rows": len(idx_test),
         "threshold": threshold,
         "n_flagged": int(flagged.sum()),
+        "refit_check": {
+            "tolerance": VERIFY_TOLERANCE,
+            "refit_test": refit,
+            "metrics_json_test": reported,
+        },
         "top_k": TOP_K,
         "global_mean_abs_contribution": [
             {"feature": c, "mean_abs": _r(v)} for c, v in ranking
@@ -144,7 +175,7 @@ def analyse(
         "flagged_top3_share_overall": share(flagged),
         "note": "Mode labels group the report only; they are never model features.",
     }
-    return report, explainer
+    return report, explainer, x_test
 
 
 def plot_importance(report: dict[str, Any], path: Path) -> None:
@@ -186,8 +217,31 @@ def plot_importance(report: dict[str, Any], path: Path) -> None:
     plt.close(fig)
 
 
+def measure_latency(explainer: Explainer, x: pd.DataFrame) -> dict[str, float]:
+    """Per-row ``top_factors`` time in ms with a built explainer.
+
+    Machine dependent, so it is printed by ``main`` but NOT written to
+    ``shap.json`` (which stays reproducible).
+    """
+    top_factors(explainer, x.iloc[[0]], TOP_K)  # warm-up
+    times = []
+    for i in range(LATENCY_ROWS):
+        t0 = time.perf_counter()
+        top_factors(explainer, x.iloc[[i]], TOP_K)
+        times.append((time.perf_counter() - t0) * 1000)
+    return {
+        "n_rows": LATENCY_ROWS,
+        "per_row_ms_median": round(statistics.median(times), 2),
+        "per_row_ms_max": round(max(times), 2),
+    }
+
+
 def run(
-    data_path: Path, metrics_path: Path, reports_dir: Path, figures_dir: Path
+    data_path: Path,
+    metrics_path: Path,
+    reports_dir: Path,
+    figures_dir: Path,
+    verify: bool = True,
 ) -> dict[str, Any]:
     if not data_path.exists():
         raise FileNotFoundError(
@@ -195,7 +249,7 @@ def run(
         )
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     df = pd.read_parquet(data_path)
-    report, _ = analyse(df, metrics)
+    report, explainer, x_test = analyse(df, metrics, verify)
     reports_dir.mkdir(parents=True, exist_ok=True)
     (reports_dir / "shap.json").write_text(
         json.dumps(report, indent=2, sort_keys=False, ensure_ascii=False) + "\n",
@@ -203,6 +257,7 @@ def run(
         newline="\n",
     )
     plot_importance(report, figures_dir / "09_shap_importance.png")
+    print("latency (not saved, machine dependent):", measure_latency(explainer, x_test))
     return report
 
 

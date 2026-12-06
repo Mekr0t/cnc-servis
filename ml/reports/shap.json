@@ -7,6 +7,17 @@
   "n_test_rows": 2000,
   "threshold": 0.19,
   "n_flagged": 73,
+  "refit_check": {
+    "tolerance": 0.0001,
+    "refit_test": {
+      "pr_auc": 0.8696,
+      "f1": 0.7943
+    },
+    "metrics_json_test": {
+      "pr_auc": 0.8696,
+      "f1": 0.7943
+    }
+  },
   "top_k": 3,
   "global_mean_abs_contribution": [
     {
