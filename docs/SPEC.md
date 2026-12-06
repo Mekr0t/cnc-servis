@@ -510,10 +510,12 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
 | `REPORTS_DIR` | `/reports` | `metrics.json` and `eda.json` of the training (`GET /models`, `GET /analytics/dataset`), copied into the image |
 | `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
+| `API_URL` | `http://api:8000/api/v1` | simulator only: base URL of the API (on Azure the internal FQDN of the `api` app) |
 | `SIM_ENABLED` | `true` | Enable the simulator |
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |
 | `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
 | `SIM_FAILURES` | `false` | Simulated failures (could) |
+| `SIM_REFRESH_CYCLES` | `5` | `GET /machines` every N cycles: a scenario change applies within N ticks (25 s by default) |
 | `LOG_LEVEL` | `info` | |
 | `RUN_MIGRATIONS` | `true` | api image only: run `alembic upgrade head` + seed in `entrypoint.sh` before the command. The simulator sets `false` |
 

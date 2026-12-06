@@ -52,10 +52,8 @@ services:
       retries: 12
       start_period: 20s
 
-  # Behind the "sim" profile until the runner exists (ARCH-08, #22); then the profile goes.
-  #   docker compose --profile sim up
+  # External REST client (SPEC §6): posts one reading per machine every SIM_TICK_SECONDS.
   simulator:
-    profiles: ["sim"]
     build:
       context: .  # root context, same as api
       dockerfile: backend/Dockerfile
@@ -68,6 +66,7 @@ services:
       SIM_TICK_SECONDS: ${SIM_TICK_SECONDS:-5}
       SIM_WEAR_SCALE: ${SIM_WEAR_SCALE:-0.2}
       SIM_FAILURES: ${SIM_FAILURES:-false}
+      SIM_REFRESH_CYCLES: ${SIM_REFRESH_CYCLES:-5}
     depends_on:
       api:
         condition: service_healthy
