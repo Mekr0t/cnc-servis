@@ -360,6 +360,9 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
   height: clamp(14rem, 48vw, 25rem); background: #eaf1f1; border: 1px solid var(--color-border); }
 .twin-scene-layer { position: absolute; inset: 0; background: #eaf1f1; opacity: 0; transition: opacity 160ms ease-out; }
 .twin-scene-layer[data-visible='true'] { opacity: 1; }
+.twin-orbit-view { cursor: grab; }
+.twin-orbit-view:active { cursor: grabbing; }
+.twin-orbit-view:focus-visible { outline-offset: -3px; }
 .twin-viewport canvas { display: block; }
 .twin-diagram { display: block; width: 100%; max-height: 100%; }
 .twin-spindle-label { display: flex; align-items: baseline; gap: .3rem; padding: .25rem .4rem; border: 1px solid #ac352c; background: var(--tone-danger-bg);

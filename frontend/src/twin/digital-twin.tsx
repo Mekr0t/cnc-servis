@@ -67,6 +67,7 @@ export function DigitalTwin({ title, machineModel, reading, priority, toolChange
   const [render3D, setRender3D] = useState(hardware3D);
   const [mount3D, setMount3D] = useState(hardware3D);
   const [sceneReady, setSceneReady] = useState(false);
+  const [cameraReset, setCameraReset] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   const [hasBeenVisible, setHasBeenVisible] = useState(visible);
@@ -111,18 +112,20 @@ export function DigitalTwin({ title, machineModel, reading, priority, toolChange
           {hardware3D && <button type="button" onClick={switchView}>
             {render3D ? 'Use 2D view' : 'Use 3D view'}
           </button>}
+          {show3D && <button type="button" onClick={() => setCameraReset((value) => value + 1)}>Reset view</button>}
           {!prefersReduced && canMove && <button type="button" onClick={() => setPlaying((value) => !value)}>
             {playing ? 'Pause motion' : 'Resume motion'}
           </button>}
         </div>
       </header>
       <div className="twin-layout">
-        <div className="twin-viewport" ref={viewport} aria-hidden="true">
+        <div className="twin-viewport" ref={viewport}>
           <TwinDiagram model={model} state={state} motion={motion && !show3D} />
-          {mount3D && hasBeenVisible && <div className="twin-scene-layer" data-visible={show3D}>
+          {mount3D && hasBeenVisible && <div className="twin-scene-layer" data-visible={show3D} inert={!show3D}>
             <SceneBoundary onUnavailable={useFallback}>
               <Suspense fallback={null}>
                 <ThreeScene model={model} state={state} motion={motion && render3D}
+                  interactive={show3D} cameraReset={cameraReset}
                   onReady={showScene} onUnavailable={useFallback} />
               </Suspense>
             </SceneBoundary>

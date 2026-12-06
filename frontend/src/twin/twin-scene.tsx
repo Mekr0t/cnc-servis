@@ -1,6 +1,6 @@
-import { Html } from '@react-three/drei';
+import { Html, OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ComponentRef, type KeyboardEvent, type RefObject } from 'react';
 import { OrthographicCamera, type Group, type Mesh } from 'three';
 import { Priority } from '@/components/status-badge';
 import type { TwinState } from './twin-state';
@@ -8,6 +8,14 @@ import type { TwinState } from './twin-state';
 import { axisRotation, spindleGlow, spindleParts, toolPart, type Part, type TwinModel } from './twin-model';
 
 const tau = Math.PI * 2;
+const cameraPosition = [6, 4.65, 8] as const;
+const cameraTarget: [number, number, number] = [0, 1.48, 0];
+const orbitStep = Math.PI / 12;
+const cameraKeys = {
+  ArrowLeft: [-orbitStep, 0], ArrowRight: [orbitStep, 0],
+  ArrowUp: [0, -orbitStep], ArrowDown: [0, orbitStep],
+} as const;
+type Orbit = ComponentRef<typeof OrbitControls>;
 
 function ModelPart({ part }: { part: Part }) {
   return (
@@ -19,17 +27,27 @@ function ModelPart({ part }: { part: Part }) {
   );
 }
 
-function CameraFit() {
+function CameraControls({ orbit, reset, interactive }: {
+  orbit: RefObject<Orbit | null>; reset: number; interactive: boolean;
+}) {
   const { camera, size, invalidate } = useThree();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!(camera instanceof OrthographicCamera)) return;
-    camera.position.set(6, 4.65, 8);
-    camera.lookAt(0, 1.48, 0);
     camera.zoom = Math.min(size.width / 6.05, size.height / 4.35);
     camera.updateProjectionMatrix();
     invalidate();
   }, [camera, invalidate, size.height, size.width]);
-  return null;
+
+  useLayoutEffect(() => {
+    camera.position.set(...cameraPosition);
+    camera.lookAt(...cameraTarget);
+    orbit.current?.update();
+    invalidate();
+  }, [camera, invalidate, orbit, reset]);
+
+  return <OrbitControls ref={orbit} target={cameraTarget} enabled={interactive}
+    enablePan={false} enableZoom={false} enableDamping={false}
+    minPolarAngle={Math.PI / 12} maxPolarAngle={Math.PI / 2 - 0.06} />;
 }
 
 function ContextWatcher({ onUnavailable }: { onUnavailable: () => void }) {
@@ -110,13 +128,28 @@ function ToolAssembly({ model, state, motion }: { model: TwinModel; state: TwinS
   );
 }
 
-export function TwinScene({ model, state, motion, onReady, onUnavailable }: {
+export function TwinScene({ model, state, motion, interactive, cameraReset, onReady, onUnavailable }: {
   model: TwinModel; state: TwinState; motion: boolean; onReady: () => void; onUnavailable: () => void;
+  interactive: boolean; cameraReset: number;
 }) {
+  const orbit = useRef<Orbit>(null);
+
+  function rotateWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    const controls = orbit.current;
+    if (!interactive || !controls || event.altKey || event.ctrlKey || event.metaKey
+      || !Object.hasOwn(cameraKeys, event.key)) return;
+    event.preventDefault();
+    const [azimuth, elevation] = cameraKeys[event.key as keyof typeof cameraKeys];
+    if (azimuth !== 0) controls.setAzimuthalAngle(controls.getAzimuthalAngle() + azimuth);
+    if (elevation !== 0) controls.setPolarAngle(controls.getPolarAngle() + elevation);
+  }
+
   return (
-    <Canvas orthographic dpr={[1, 1.5]} frameloop={motion ? 'always' : 'demand'}
+    <Canvas className="twin-orbit-view" role="group" aria-label="3D view. Drag or use the arrow keys to rotate."
+      tabIndex={interactive ? 0 : -1} onKeyDown={rotateWithKeyboard}
+      orthographic dpr={[1, 1.5]} frameloop={motion ? 'always' : 'demand'}
       gl={{ antialias: true, powerPreference: 'low-power' }}>
-      <CameraFit />
+      <CameraControls orbit={orbit} reset={cameraReset} interactive={interactive} />
       <FirstFrame onReady={onReady} />
       <ContextWatcher onUnavailable={onUnavailable} />
       <ambientLight intensity={1.35} />
