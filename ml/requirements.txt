@@ -7,3 +7,5 @@ xgboost==3.0.5
 matplotlib==3.10.6
 pyarrow==21.0.0
 joblib==1.5.2
+# SHAP TreeExplainer: needed by the API for top_factors and by ml/src/explain_check.py
+shap==0.54.1
