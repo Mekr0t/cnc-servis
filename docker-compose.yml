@@ -5,6 +5,7 @@ name: cnc-servis
 x-backend-env: &backend-env
   DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-cnc}:${POSTGRES_PASSWORD:-cnc}@db:5432/${POSTGRES_DB:-cnc}}
   MODEL_DIR: ${MODEL_DIR:-/models/current}
+  REPORTS_DIR: ${REPORTS_DIR:-/reports}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
   LOG_LEVEL: ${LOG_LEVEL:-info}
   # entrypoint.sh: alembic upgrade head + seed before the command
@@ -38,6 +39,7 @@ services:
       <<: *backend-env
     volumes:
       - ./ml/artifacts:/models:ro
+      - ./ml/reports:/reports:ro
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:

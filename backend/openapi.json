@@ -2797,7 +2797,7 @@
             },
             "description": "Successful Response"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2805,7 +2805,7 @@
                 }
               }
             },
-            "description": "Contract only, implemented in a later task"
+            "description": "The training reports are not available"
           }
         },
         "summary": "Dataset Analysis",
@@ -3227,16 +3227,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Predictions",
@@ -3327,16 +3317,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Readings",
@@ -3399,16 +3379,6 @@
             },
             "description": "Validation Error"
           },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
-          },
           "503": {
             "content": {
               "application/json": {
@@ -3441,7 +3411,7 @@
             },
             "description": "Successful Response"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3449,7 +3419,7 @@
                 }
               }
             },
-            "description": "Contract only, implemented in a later task"
+            "description": "The training reports are not available"
           }
         },
         "summary": "Get Models",
@@ -3502,16 +3472,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           },
           "503": {
             "content": {

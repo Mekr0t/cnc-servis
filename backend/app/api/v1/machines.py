@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, status
 
 from app.api.v1.common import (
     NO_MODEL,
     NOT_FOUND,
     NOT_IMPLEMENTED,
+    Db,
     Limit,
+    Models,
     Offset,
     SeriesLimit,
     Since,
@@ -16,6 +20,7 @@ from app.schemas.events import MachineEventIn, MachineEventOut
 from app.schemas.machines import MachineDetail, MachineSummary, UpdateMachine
 from app.schemas.predictions import IngestResult, MachinePrediction
 from app.schemas.readings import MachineReading, ReadingIn
+from app.services import prediction_service
 
 router = APIRouter(prefix="/machines", tags=["machines"])
 
@@ -45,35 +50,35 @@ def patch_machine(id: int, body: UpdateMachine) -> MachineDetail:
     "/{id}/readings",
     status_code=status.HTTP_201_CREATED,
     response_model=IngestResult,
-    responses=NOT_FOUND | NO_MODEL | NOT_IMPLEMENTED,
+    responses=NOT_FOUND | NO_MODEL,
 )
-def ingest_reading(id: int, body: ReadingIn) -> IngestResult:
+def ingest_reading(id: int, body: ReadingIn, db: Db, models: Models) -> Any:
     """Reading ingest: store the reading, predict, prescribe, store everything."""
-    not_implemented("ARCH-06")
+    return prediction_service.ingest_reading(db, models, id, body)
 
 
 @router.get(
     "/{id}/readings",
     response_model=list[MachineReading],
-    responses=NOT_FOUND | NOT_IMPLEMENTED,
+    responses=NOT_FOUND,
 )
 def list_readings(
-    id: int, since: Since = None, limit: SeriesLimit = 200
-) -> list[MachineReading]:
+    id: int, db: Db, since: Since = None, limit: SeriesLimit = 200
+) -> Any:
     """Time series for charts: the latest `limit` readings, ts ascending."""
-    not_implemented("ARCH-06")
+    return prediction_service.list_readings(db, id, since, limit)
 
 
 @router.get(
     "/{id}/predictions",
     response_model=list[MachinePrediction],
-    responses=NOT_FOUND | NOT_IMPLEMENTED,
+    responses=NOT_FOUND,
 )
 def list_predictions(
-    id: int, since: Since = None, limit: SeriesLimit = 200
-) -> list[MachinePrediction]:
+    id: int, db: Db, since: Since = None, limit: SeriesLimit = 200
+) -> Any:
     """Probability history: the latest `limit` predictions, ts ascending."""
-    not_implemented("ARCH-06")
+    return prediction_service.list_predictions(db, id, since, limit)
 
 
 @router.post(

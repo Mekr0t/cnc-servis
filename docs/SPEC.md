@@ -191,7 +191,7 @@ The full contract (every request and response schema) is the OpenAPI document of
 - `accept` returns the created work order, `reject` the updated recommendation. `PATCH /work-orders/{id}` cannot set `done`; that only happens via `.../complete`. Empty PATCH bodies → 422.
 - Responses denormalize the names the UI shows: `customer_name`, `machine_code`, `action_name`, `technician_name`.
 - `GET /models` is a subset of `ml/reports/metrics.json` plus `active_model` (null without a model); `GET /analytics/dataset` is `ml/reports/eda.json`.
-- Errors: `{"detail": "..."}`; for 422 `detail` is FastAPI's list of validation errors. 404 unknown id, 409 not allowed in the current status, 503 no active model.
+- Errors: `{"detail": "..."}`; for 422 `detail` is FastAPI's list of validation errors. 404 unknown id, 409 not allowed in the current status, 503 no active model (or, for `GET /models` and `GET /analytics/dataset`, no training reports in `REPORTS_DIR`).
 
 ---
 
@@ -251,7 +251,7 @@ Each algorithm is tried on two feature sets: `raw` and `raw + derived`. This sho
 4. **Cost-based threshold:** minimize `FN · C_FN + FP · C_FP`, where `C_FN` ⚙️ = €1,500 (average unplanned failure) and `C_FP` ⚙️ = €100 (unnecessary inspection). For perfectly calibrated probabilities the optimum is `C_FP / (C_FP + C_FN) ≈ 0.06`; in practice we determine it empirically from the OOF probabilities. If needed, calibrate (`CalibratedClassifierCV`, isotonic).
 5. SMOTE only as an optional comparison and strictly inside the CV folds (`imblearn.pipeline`), otherwise it causes leakage.
 
-**Indicative results, pre-training quick check (superseded)** (5-fold stratified CV, threshold 0.5, no tuning; XGBoost replaced by `HistGradientBoosting`). The table is kept as a historical record of the expectations set before training. The final results are in `ml/reports/metrics.json` and in report chapter 3 (`docs/report/03-predictive.md`, Tables 3.2–3.5).
+**Indicative results** (quick check: 5-fold stratified CV, threshold 0.5, no tuning; XGBoost replaced by `HistGradientBoosting`). They serve to set expectations; the final numbers come from `train.py`.
 
 | Model | Features | Accuracy | Precision | Recall | F1 | PR-AUC |
 |---|---|---|---|---|---|---|
@@ -262,12 +262,12 @@ Each algorithm is tried on two feature sets: `raw` and `raw + derived`. This sho
 | Random Forest | raw + derived | 0.992 | 0.975 | 0.794 | **0.874** | 0.891 |
 | Gradient boosting | raw + derived | 0.991 | 0.944 | 0.776 | 0.851 | 0.888 |
 
-What this implies for the documentation (final numbers, from `ml/reports/metrics.json`):
+What this implies for the documentation:
 
-- Accuracy is misleading: a model that never predicts a failure has an accuracy of 0.966 on the test set (0.9661 in cross-validation).
-- **Derived features (ΔT, power, strain) help the Random Forest.** In cross-validation, Random Forest on raw features has F1 0.6794 and PR-AUC 0.7343; on raw + derived features it has F1 0.856 and PR-AUC 0.8948. This is the contribution of the domain expert.
-- The remaining errors are almost entirely TWF. The deployed model recalls 0.1 of the TWF failures on the test set (10 TWF rows), against 0.9655 for HDF and 1.0 for PWF and OSF; the failure-mode model has a TWF recall of 0.0 on the test set (10 rows). TWF is random in the data (tool replacement/failure somewhere between 200 and 240 min), which is why the tool-life rule in §5.4 handles it.
-- Threshold: the cost-based threshold is 0.19. On the test set the deployed (isotonic-calibrated) model gives precision 0.7671 and recall 0.8235; the uncalibrated Random Forest at the default 0.5 gives precision 0.9636 and recall 0.7794 (for the calibrated model at 0.5, `metrics.json` stores only the expected cost: EUR 22,700, against EUR 19,700 at 0.19).
+- Accuracy is misleading: a model that never predicts a failure has 96.6 %.
+- **Derived features (ΔT, power, strain) raise the Random Forest F1 from 0.65 to 0.87.** This is the contribution of the domain expert.
+- The errors are almost entirely TWF: RF missed 43 of 46 tool wear failures, but only 8/115 HDF, 3/95 PWF, 7/98 OSF and all 9 failures without a mode. TWF is random in the data (tool replacement/failure somewhere between 200 and 240 min), which is why the tool-life rule in §5.4 handles it.
+- Threshold: at 0.3 the recall stays at 0.84 and precision at 0.88; at 0.1 the recall is 0.87, but precision drops to 0.57.
 
 ### 4.5 Artifacts and deployment
 
@@ -301,7 +301,7 @@ ml/reports/
 `input_ranges` holds the min and max of the five raw numeric inputs (K, rpm, Nm, min) over the training split, computed by `train.py` and copied unchanged into `metadata.json` (the values above are illustrative). The what-if screen (§7) bounds its sliders to `input_ranges`, served by `GET /models`. Older metadata without the key still loads (`input_ranges` is `None`).
 
 - The artifacts in `current/` are **committed** (target < 20 MB; for RF limit `max_depth` / `n_estimators`) so that `docker compose up` works from a clean clone without training.
-- At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it.
+- At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it (the binary and the modes row of the bundle; the previous version is deactivated). Without artifacts the API still starts and the prediction endpoints answer 503. For inference the forests run single-threaded (`n_jobs=1`): for one reading the thread pool of `n_jobs=-1` costs more than the prediction (≈240 ms → ≈45 ms), the probabilities do not change.
 - Training: `docker compose --profile train run --rm trainer` (runs `python ml/src/train.py --artifacts-dir ml/artifacts/current`; without `--artifacts-dir` the script exports nothing). It uses the same image as the API, hence the same library versions. The exported models are fitted on the training split (the one the test metrics describe); `binary` is the calibrated variant iff `calibration` is `isotonic`. Export fails if the artifacts exceed 20 MB.
 - For the hosted deployment the artifacts are baked into the api image (§8), so no volume is needed on Azure.
 
@@ -395,6 +395,8 @@ def recommend(pred, reading, machine, catalog, cfg) -> list[Recommendation]:
 The rationale (`rationale.py`) builds a sentence from a template: probability and threshold → most likely mode and the values that cause it (from `derived`) → expected loss → action, cost, downtime, net benefit → priority and deadline. For the tool-life rule: "The tool has run for 185 min, 15 min remain until the 200 min limit…".
 
 **Persistence (in the service layer, not in the engine):** for each (machine, action) pair there is at most 1 open recommendation. If the action is recommended again, the record is updated (a higher priority escalates, a lower one does not change it) and `miss_count = 0`. If it is not recommended, `miss_count += 1`; after `EXPIRE_AFTER_MISSES` a `proposed` recommendation moves to `expired`. An accepted (`accepted`) one is never changed automatically.
+
+**Interface (ARCH-06):** `engine.recommend(pred, reading, machine, catalog, now, cfg) -> EngineResult(priority, recommendations)` with the input and output types in `engine.py`; `recommendation_service.persist` stores the result as described above, then the machine status is recomputed (§2). Until DOM-04 the engine implements steps 1, 2 and 5 only (every non-P4 prediction gets the `MONITOR` fallback); DOM-04 adds steps 3, 4 and 6 and the rationale templates without changing the interface.
 
 ### 5.5 Worked example (for the documentation)
 
@@ -498,6 +500,7 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `DB_PORT` / `API_PORT` / `WEB_PORT` | 5433 / 8000 / 8080 | Ports on the host |
 | `API_UPSTREAM` | `http://api:8000` | web only: nginx proxy target for `/api/`. On Azure the internal FQDN of the `api` app |
 | `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
+| `REPORTS_DIR` | `/reports` | `metrics.json` and `eda.json` of the training (`GET /models`, `GET /analytics/dataset`), copied into the image |
 | `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
 | `SIM_ENABLED` | `true` | Enable the simulator |
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |
