@@ -1,0 +1,34 @@
+import {
+  BarChart3, BookOpen, ClipboardList, LayoutGrid, SlidersHorizontal, Wrench,
+} from 'lucide-react';
+import { createBrowserRouter } from 'react-router-dom';
+import { AppLayout, Screen } from './components/screens';
+
+const sections = [
+  { path: '/', title: 'Fleet overview', icon: LayoutGrid, description: 'Machine status and maintenance priorities will appear here.' },
+  { path: '/recommendations', title: 'Recommendations', icon: ClipboardList, description: 'Maintenance recommendations will appear here.' },
+  { path: '/work-orders', title: 'Work orders', icon: Wrench, description: 'Assigned maintenance work will appear here.' },
+  { path: '/what-if', title: 'What-if simulator', icon: SlidersHorizontal, description: 'Prediction inputs and results will appear here.' },
+  { path: '/models', title: 'Models & data', icon: BarChart3, description: 'Dataset charts and model comparisons will appear here.' },
+  { path: '/actions', title: 'Action catalog', icon: BookOpen, description: 'Available maintenance actions will appear here.' },
+];
+
+export const router = createBrowserRouter([
+  {
+    element: <AppLayout sections={sections} />,
+    children: [
+      ...sections.map(({ path, title, description }) => ({
+        path,
+        element: <Screen title={title} description={description} showHealth={path === '/'} />,
+      })),
+      {
+        path: '/machines/:id',
+        element: <Screen title="Machine detail" description="Telemetry and maintenance history will appear here." backToFleet />,
+      },
+      {
+        path: '*',
+        element: <Screen title="Page not found" description="Check the address or return to the fleet overview." backToFleet />,
+      },
+    ],
+  },
+]);
