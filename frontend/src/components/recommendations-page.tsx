@@ -7,7 +7,7 @@ import { formDate, optionalId } from '@/lib/dispatch-format';
 import { decimal, displayDate, euros } from '@/lib/formats';
 import { TechnicianField } from './dispatch-shared';
 import { LoadError } from './load-error';
-import { Priority, RecommendationStatus } from './status-badge';
+import { Priority, RecommendationRole, RecommendationStatus } from './status-badge';
 import { Button } from './ui/button';
 
 function RecommendationDetail({ item, submit, busy, decided }: {
@@ -42,6 +42,7 @@ function RecommendationDetail({ item, submit, busy, decided }: {
     <section className="machine-panel dispatch-detail" aria-labelledby="recommendation-title">
       <h2 id="recommendation-title">{item.action_name || item.action_code}</h2>
       <p className="record-meta"><Link to={`/machines/${item.machine_id}`}>{item.machine_code ?? `Machine #${item.machine_id}`}</Link>
+        <RecommendationRole isPrimary={item.is_primary} />
         <Priority value={item.priority} /><RecommendationStatus value={item.status} /></p>
       <p className="dispatch-rationale">{item.rationale}</p>
       <dl className="dispatch-factors">
@@ -146,8 +147,12 @@ export function RecommendationsPage() {
               <thead><tr>{['Machine', 'Action', 'Priority', 'Status'].map((col) => <th key={col} scope="col">{col}</th>)}</tr></thead>
               <tbody>{items?.map((item) => <tr key={item.id} data-selected={item.id === selected.id}>
                 <th scope="row">{item.machine_code ?? `#${item.machine_id}`}</th>
-                <td><button className="dispatch-select-row" type="button" aria-pressed={item.id === selected.id}
-                  disabled={decision.isPending} onClick={() => { setSelection(item.id); decision.reset(); }}>{item.action_name || item.action_code}</button></td>
+                <td>
+                  <button className="dispatch-select-row" type="button" aria-pressed={item.id === selected.id}
+                    aria-describedby={`recommendation-role-${item.id}`} disabled={decision.isPending}
+                    onClick={() => { setSelection(item.id); decision.reset(); }}>{item.action_name || item.action_code}</button>
+                  <RecommendationRole id={`recommendation-role-${item.id}`} isPrimary={item.is_primary} />
+                </td>
                 <td><Priority value={item.priority} /></td><td><RecommendationStatus value={item.status} /></td>
               </tr>)}</tbody>
             </table>

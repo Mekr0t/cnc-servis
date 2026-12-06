@@ -9,7 +9,7 @@ import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
 import { DigitalTwin } from '@/twin/digital-twin';
 import { highestPriority } from '@/twin/twin-state';
 import { LoadError } from './load-error';
-import { MachineStatus, Priority, RecommendationStatus, StatusBadge, WorkOrderStatus } from './status-badge';
+import { MachineStatus, Priority, RecommendationRole, RecommendationStatus, StatusBadge, WorkOrderStatus } from './status-badge';
 import { MachineTelemetry } from './machine-telemetry';
 import { Button } from './ui/button';
 
@@ -151,7 +151,10 @@ function RecommendationsView({ id }: { id: number }) {
           <ul className="machine-recommendations">
             {items.map((item) => <li key={item.id}>
               <h4>{item.action_name || item.action_code}</h4>
-              <p className="record-meta"><Priority value={item.priority} /><RecommendationStatus value={item.status} /></p>
+              <p className="record-meta">
+                <RecommendationRole isPrimary={item.is_primary} />
+                <Priority value={item.priority} /><RecommendationStatus value={item.status} />
+              </p>
               <p>{item.rationale}</p>
             </li>)}
           </ul>

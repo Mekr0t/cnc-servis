@@ -76,7 +76,7 @@ function hasAction(value: Record<string, unknown>): boolean {
 
 export function isRecommendation(value: unknown): value is Recommendation {
   return record(value) && id(value.id) && id(value.machine_id) && hasAction(value)
-    && oneOf(value.priority, priorities) && typeof value.rationale === 'string'
+    && typeof value.is_primary === 'boolean' && oneOf(value.priority, priorities) && typeof value.rationale === 'string'
     && oneOf(value.status, ['proposed', 'accepted', 'rejected', 'expired', 'done']);
 }
 

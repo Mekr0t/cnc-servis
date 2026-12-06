@@ -32,6 +32,10 @@ export function Priority({ value }: { value: DispatchRecommendation['priority'] 
   return <StatusBadge tone={priorityTones[value]}>{value}</StatusBadge>;
 }
 
+export function RecommendationRole({ isPrimary, id }: { isPrimary: boolean; id?: string }) {
+  return <span id={id} className="recommendation-role">{isPrimary ? 'Primary' : 'Alternative'}</span>;
+}
+
 export function RecommendationStatus({ value }: { value: DispatchRecommendation['status'] }) {
   return <StatusBadge tone={recommendationTones[value]}>{recommendationStatuses[value]}</StatusBadge>;
 }

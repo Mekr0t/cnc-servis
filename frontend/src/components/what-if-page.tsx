@@ -7,7 +7,7 @@ import { POWER_MAX_W, POWER_MIN_W, STRAIN_LIMITS, TOOL_LIFE_MIN } from '@/lib/wh
 import { DigitalTwin } from '@/twin/digital-twin';
 import { highestPriority } from '@/twin/twin-state';
 import { LoadError } from './load-error';
-import { Priority, StatusBadge } from './status-badge';
+import { Priority, RecommendationRole, StatusBadge } from './status-badge';
 
 const debounceMs = 300;
 const celsiusOffset = 273.15;
@@ -134,7 +134,7 @@ function PredictionResult({ result, input }: { result: WhatIfPrediction; input: 
         <li key={action.action_code}>
           <div className="what-if-action-title">
             <h4>{action.action_name}</h4>
-            <p className="record-meta">{action.is_primary ? 'Primary' : 'Alternative'} <Priority value={action.priority} /></p>
+            <p className="record-meta"><RecommendationRole isPrimary={action.is_primary} /> <Priority value={action.priority} /></p>
           </div>
           <p>{action.rationale}</p>
           <dl className="what-if-costs">
