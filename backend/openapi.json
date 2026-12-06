@@ -2758,7 +2758,7 @@
   "paths": {
     "/api/v1/actions": {
       "get": {
-        "description": "The action catalog (SPEC §5.2).",
+        "description": "The action catalog (SPEC §5.2), including inactive actions.",
         "operationId": "list_actions_api_v1_actions_get",
         "responses": {
           "200": {
@@ -2774,16 +2774,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Actions",
@@ -3829,6 +3819,7 @@
     },
     "/api/v1/technicians": {
       "get": {
+        "description": "All technicians, including inactive ones (`active`).",
         "operationId": "list_technicians_api_v1_technicians_get",
         "responses": {
           "200": {
@@ -3844,16 +3835,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Technicians",

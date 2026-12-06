@@ -5,11 +5,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, NoReturn
 
-from fastapi import HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
 
+from app.core.db import get_db
 from app.schemas.common import ErrorResponse
 
 MAX_LIMIT = 1000
+
+Db = Annotated[Session, Depends(get_db)]
 
 Limit = Annotated[int, Query(ge=1, le=MAX_LIMIT, description="page size")]
 Offset = Annotated[int, Query(ge=0)]

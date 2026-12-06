@@ -150,7 +150,6 @@ def test_models_report_has_input_ranges(openapi: dict[str, Any]) -> None:
         ("get", "/work-orders", None),
         ("patch", "/work-orders/1", {"status": "in_progress"}),
         ("post", "/work-orders/1/complete", {"actual_cost_eur": 120}),
-        ("get", "/actions", None),
         ("get", "/models", None),
         ("get", "/analytics/fleet", None),
     ],
