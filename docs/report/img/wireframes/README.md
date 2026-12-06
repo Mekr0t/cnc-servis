@@ -6,8 +6,8 @@ Open [the editable Excalidraw scene](cnc-servis.excalidraw) in Excalidraw. It co
 | --- | --- | --- |
 | [Fleet overview](fleet-overview.png) | `/` | Read the four fleet indicators, identify the most urgent machine and open its detail. Failure probability is a percentage and expected loss is in euros. |
 | [Machine detail](machine-detail.png) | `/machines/:id` | Read the latest prediction and factors, compare the temperature difference and spindle speed with their reference limits, and switch the simulator scenario. The other tabs lead to recommendations, the digital twin and work order history. |
-| [Recommendations](recommendations.png) | `/recommendations` | Filter by priority and status, compare the rationale and factors, then accept to create an order or reject with a note. |
-| [Work orders](work-orders.png) | `/work-orders` | Filter the list, assign a technician, update status and complete an order. |
+| [Recommendations](recommendations.png) | `/recommendations` | Compare the primary action and its alternatives for the same expected loss. Accept one action to create an order or reject it with a reason. |
+| [Work orders](work-orders.png) | `/work-orders` | Assign a technician and save progress. Use Complete order to mark the order Done. |
 | [What-if simulator](what-if-simulator.png) | `/what-if` | Adjust the five numeric inputs and the quality variant in a machine context. Compare the power and temperature references, the variant-specific strain limit, overlapping mode probabilities and the recommendation. |
 | [Models & data](models-and-data.png) | `/models` | Inspect failure counts and speed versus torque. Compare algorithms with logistic regression and dummy baselines. Review the cost-based threshold, Brier score, confusion matrix, precision–recall curve and per-mode recall. |
 
