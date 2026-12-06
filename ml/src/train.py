@@ -68,6 +68,7 @@ from threshold import (  # noqa: E402
     select_threshold,
     theoretical_threshold,
 )
+from train_modes import train_modes  # noqa: E402
 from xgboost import XGBClassifier  # noqa: E402
 
 DEFAULT_DATA = REPO_ROOT / "data" / "processed" / "ai4i_clean.parquet"
@@ -261,6 +262,17 @@ def choose_threshold(
     return block, cal_oof, figs
 
 
+def split_indices(df: pd.DataFrame) -> tuple[pd.Index, pd.Index]:
+    """The one stratified 80/20 split, shared by the binary and the mode model."""
+    idx_train, idx_test = train_test_split(
+        df.index,
+        test_size=TEST_SIZE,
+        stratify=df["failure"].astype(int),
+        random_state=RANDOM_STATE,
+    )
+    return idx_train, idx_test
+
+
 def compare(
     df: pd.DataFrame, quick: bool = False
 ) -> tuple[dict[str, Any], pd.DataFrame, dict[str, Any]]:
@@ -278,9 +290,7 @@ def compare(
     leaked = set(feats_all.columns) & set(LEAKAGE_COLUMNS)
     assert not leaked, f"leakage columns in features: {leaked}"
 
-    idx_train, idx_test = train_test_split(
-        df.index, test_size=TEST_SIZE, stratify=y, random_state=RANDOM_STATE
-    )
+    idx_train, idx_test = split_indices(df)
     y_train, y_test = y.loc[idx_train], y.loc[idx_test]
     labels_test = df.loc[idx_test, LABEL_COLUMNS]
     pos = int(y_train.sum())
@@ -440,6 +450,10 @@ def run(
         )
     df = pd.read_parquet(data_path)
     metrics, oof, figs = compare(df, quick=quick)
+    idx_train, idx_test = split_indices(df)
+    metrics["modes"] = _plain(
+        train_modes(df, idx_train, idx_test, figures_dir, quick=quick)
+    )
     metrics = {
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "versions": versions(),
