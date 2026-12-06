@@ -66,7 +66,7 @@ services:
       SIM_TICK_SECONDS: ${SIM_TICK_SECONDS:-5}
       SIM_WEAR_SCALE: ${SIM_WEAR_SCALE:-0.2}
       SIM_FAILURES: ${SIM_FAILURES:-false}
-      SIM_REFRESH_CYCLES: ${SIM_REFRESH_CYCLES:-5}
+      SIM_REFRESH_CYCLES: ${SIM_REFRESH_CYCLES:-1}
     depends_on:
       api:
         condition: service_healthy

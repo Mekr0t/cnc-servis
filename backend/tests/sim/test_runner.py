@@ -103,6 +103,19 @@ def test_a_scenario_change_applies_after_the_next_refresh() -> None:
     assert runner.fleet.machines[1].scenario == "overheat"
 
 
+def test_back_to_normal_recovers_at_once() -> None:
+    api = FakeApi([_machine(1, sim_scenario="overheat")])
+    runner, _ = _runner(api)
+    runner.run(cycles=20)
+    assert max(runner.fleet.machines[1].state.intensity) > 0.5
+
+    api.machines = [_machine(1, sim_scenario="normal")]
+    runner.run(cycles=1)
+
+    # The cycle's step moves intensities only towards 0, from 0 they stay 0.
+    assert max(runner.fleet.machines[1].state.intensity) == 0.0
+
+
 def test_a_tool_change_resets_the_wear() -> None:
     api = FakeApi([_machine(1)])
     runner, _ = _runner(api, sim_refresh_cycles=1, sim_wear_scale=10)
