@@ -11,9 +11,16 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import ActionCatalog, Machine, Recommendation, Technician, WorkOrder
+from app.models import (
+    ActionCatalog,
+    Machine,
+    MachineEvent,
+    Recommendation,
+    Technician,
+    WorkOrder,
+)
 from app.schemas.catalog import ActionType
-from app.schemas.common import MachineStatus, SimScenario
+from app.schemas.common import MachineStatus, Priority, SimScenario
 from app.schemas.recommendations import (
     AcceptRecommendation,
     RecommendationOut,
@@ -245,9 +252,10 @@ def update(db: Session, work_order_id: int, body: UpdateWorkOrder) -> WorkOrderO
 
 def complete(db: Session, work_order_id: int, body: CompleteWorkOrder) -> WorkOrderOut:
     """Work order `done`; its recommendation `done`; the machine is back to
-    normal (scenario `normal`, a simulated failure cleared, the other proposed
-    recommendations expire); TOOL_REPLACE increments ``tool_change_seq`` so the
-    simulator resets the tool wear."""
+    normal (scenario `normal`, the other proposed recommendations expire, and
+    a simulated failure is cleared once no corrective work order is open);
+    TOOL_REPLACE increments ``tool_change_seq`` so the simulator resets the
+    tool wear."""
     wo = _open(db, work_order_id)
     now = _now()
     wo.status = WorkOrderStatus.done
@@ -259,12 +267,13 @@ def complete(db: Session, work_order_id: int, body: CompleteWorkOrder) -> WorkOr
         wo.notes = body.notes
     if wo.recommendation is not None:
         wo.recommendation.status = RecommendationStatus.done
+    db.flush()
 
     machine = wo.machine
     machine.sim_scenario = SimScenario.normal
     if wo.action_code == TOOL_REPLACE:
         machine.tool_change_seq += 1
-    if machine.status == MachineStatus.offline:
+    if machine.status == MachineStatus.offline and not _open_corrective(db, machine.id):
         machine.status = MachineStatus.ok
     for reco in _other_proposed(db, machine.id, wo.recommendation_id):
         reco.status = RecommendationStatus.expired
@@ -272,6 +281,19 @@ def complete(db: Session, work_order_id: int, body: CompleteWorkOrder) -> WorkOr
     recommendation_service.refresh_machine_status(db, machine)
     db.commit()
     return work_order_out(wo)
+
+
+def _open_corrective(db: Session, machine_id: int) -> bool:
+    """An open corrective work order keeps a failed machine offline."""
+    return bool(
+        db.scalar(
+            select(WorkOrder.id).where(
+                WorkOrder.machine_id == machine_id,
+                WorkOrder.kind == WorkOrderKind.corrective,
+                WorkOrder.status.not_in(CLOSED),
+            )
+        )
+    )
 
 
 def _other_proposed(
@@ -284,3 +306,37 @@ def _other_proposed(
     if exclude_id is not None:
         query = query.where(Recommendation.id != exclude_id)
     return db.scalars(query).all()
+
+
+# --- simulated failures (SPEC §6, could) ---
+
+# The corrective action of a simulated failure: an immediate service intervention.
+FAILURE_ACTION = "EMERGENCY_STOP"
+
+
+def record_failure(db: Session, machine_id: int, mode: str) -> MachineEvent:
+    """A simulated failure: the machine goes `offline` and gets a corrective P1
+    work order. Completing that work order brings it back (``complete``).
+
+    A machine that is already offline gets no second work order (409).
+    """
+    machine = _get(db, Machine, machine_id, "Machine")
+    assert isinstance(machine, Machine)
+    if machine.status == MachineStatus.offline:
+        raise ConflictError(f"Machine {machine_id} is already offline")
+    now = _now()
+    event = MachineEvent(machine_id=machine.id, type="failure", mode=mode, ts=now)
+    db.add(event)
+    db.add(
+        WorkOrder(
+            machine_id=machine.id,
+            action_code=FAILURE_ACTION,
+            kind=WorkOrderKind.corrective,
+            priority=Priority.P1,
+            status=WorkOrderStatus.new,
+            notes=f"Simulated {mode} failure at {now:%Y-%m-%d %H:%M:%S} UTC",
+        )
+    )
+    machine.status = MachineStatus.offline
+    db.commit()
+    return event
