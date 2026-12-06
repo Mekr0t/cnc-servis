@@ -33,7 +33,8 @@ Keys are sorted, floats rounded, no timestamps; the file is deterministic::
         "isolines": [{"power_w": 3500, "label": str,
                       "points": [{"rpm": float, "torque": float}, ...]}, ...]
       },
-      "mode_colors": {"twf": "#RRGGBB", ..., "multiple": ..., "none": ..., "no_failure": ...}
+      "mode_colors": {"twf": "#RRGGBB", ..., "multiple": ...,
+                      "none": ..., "no_failure": ...}
     }
 
 ``mode`` of a point is one of twf/hdf/pwf/osf/rnf, ``multiple`` (several modes at once),

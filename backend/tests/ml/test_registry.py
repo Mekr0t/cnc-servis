@@ -286,3 +286,38 @@ def test_real_artifacts_load() -> None:
     assert len(modes) == 3
     assert all(tuple(r) == MODE_LABELS for r in modes)
     assert all(0.0 <= v <= 1.0 for r in modes for v in r.values())
+
+
+def test_explainer_built_once_at_load(
+    exported: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.ml.registry as registry
+
+    calls: list[int] = []
+    real = registry.build_explainer
+
+    def counting(model: Any, features: list[str]) -> Any:
+        calls.append(1)
+        return real(model, features)
+
+    monkeypatch.setattr(registry, "build_explainer", counting)
+    bundle = load_model_bundle(exported)
+
+    assert len(calls) == 1
+    assert bundle.explainer is not None
+    assert bundle.explainer.features == bundle.binary_features
+
+
+def test_loading_survives_a_failing_explainer(
+    exported: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.ml.registry as registry
+
+    def boom(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("no shap")
+
+    monkeypatch.setattr(registry, "build_explainer", boom)
+    bundle = load_model_bundle(exported)
+
+    assert bundle.explainer is None
+    assert bundle.binary is not None
