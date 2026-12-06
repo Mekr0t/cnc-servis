@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client';
 import { useMachine, useMachineLatestReading, useMachineRecommendations, useMachineScenario, useMachineTelemetry, useMachineWorkOrders } from '@/api/machine-detail';
 import { isScenario, scenarioLabels, type MachineDetail as Machine, type Prediction, type Scenario } from '@/api/machine-detail-contract';
 import { decimal, displayDate, probability, signedContribution } from '@/lib/formats';
+import { supportsViewTransitions } from '@/lib/navigation';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
 import { DigitalTwin } from '@/twin/digital-twin';
 import { highestPriority } from '@/twin/twin-state';
@@ -247,7 +248,7 @@ function MachineContent({ id }: { id: number }) {
         busy={machine.isFetching} onRetry={() => void machine.refetch()} />}
       <nav className="machine-views" aria-label="Machine sections">
         {Object.entries(views).map(([key, label]) => (
-          <Link key={key} to={key === 'telemetry' ? '.' : `?view=${key}`}
+          <Link key={key} to={key === 'telemetry' ? '.' : `?view=${key}`} viewTransition={supportsViewTransitions && key !== active}
             aria-current={key === active ? 'page' : undefined}>{label}</Link>
         ))}
       </nav>
@@ -270,7 +271,9 @@ export function MachineDetail() {
   const valid = id !== undefined && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(machineId);
   return (
     <>
-      <Link className="back" to="/"><ArrowLeft aria-hidden="true" size={16} /> Fleet overview</Link>
+      <Link className="back" to="/" viewTransition={supportsViewTransitions}>
+        <ArrowLeft aria-hidden="true" size={16} /> Fleet overview
+      </Link>
       {valid ? <MachineContent key={id} id={machineId} /> : <MachineNotFound />}
     </>
   );

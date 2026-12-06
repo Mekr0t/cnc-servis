@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { supportsViewTransitions } from '@/lib/navigation';
 import { machineStatusOrder, statusLabels, useFleet, type FleetSnapshot, type Machine } from '@/api/fleet';
 import { euros, probability, wholeNumber as count } from '@/lib/formats';
 import { LoadError } from './load-error';
@@ -37,6 +38,7 @@ function MachineCard({ machine }: { machine: Machine }) {
   return (
     <li>
       <Link to={`/machines/${machine.id}`} className="fleet-card" data-status={machine.status}
+        viewTransition={supportsViewTransitions}
         aria-labelledby={`machine-title-${machine.id} machine-link-${machine.id}`}>
         <h3 id={`machine-title-${machine.id}`}>{machine.code}</h3>
         <p>{machine.customer_name}</p>

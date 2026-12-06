@@ -33,7 +33,7 @@ function supports3D() {
   }
 }
 
-class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode; onUnavailable: () => void }, { failed: boolean }> {
+class SceneBoundary extends Component<{ children: ReactNode; onUnavailable: () => void }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -45,7 +45,7 @@ class SceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode
   }
 
   render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
+    return this.state.failed ? null : this.props.children;
   }
 }
 
@@ -63,14 +63,27 @@ export function DigitalTwin({ title, reading, priority, toolChanges, readingLabe
   const viewport = useRef<HTMLDivElement>(null);
   const [hardware3D] = useState(supports3D);
   const [render3D, setRender3D] = useState(hardware3D);
+  const [mount3D, setMount3D] = useState(hardware3D);
+  const [sceneReady, setSceneReady] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   const [hasBeenVisible, setHasBeenVisible] = useState(visible);
   const prefersReduced = useSyncExternalStore(watchMotionPreference, reducedMotion, () => true);
-  const useFallback = useCallback(() => setRender3D(false), []);
+  const showScene = useCallback(() => setSceneReady(true), []);
+  const useFallback = useCallback(() => {
+    setRender3D(false);
+    setMount3D(false);
+    setSceneReady(false);
+  }, []);
   const state = describeTwin(reading, priority, spindleAvailable);
   const canMove = state.revolutionsPerSecond > 0 || state.urgent !== null;
   const motion = playing && !prefersReduced && visible && canMove;
+  const show3D = render3D && sceneReady;
+
+  function switchView() {
+    if (!render3D) setMount3D(true);
+    setRender3D(!render3D);
+  }
 
   useEffect(() => {
     if (!viewport.current || typeof IntersectionObserver === 'undefined') return;
@@ -82,8 +95,6 @@ export function DigitalTwin({ title, reading, priority, toolChanges, readingLabe
     return () => observer.disconnect();
   }, []);
 
-  const diagram = <TwinDiagram state={state} motion={motion} />;
-
   return (
     <section className="machine-panel twin-panel" aria-labelledby={heading}>
       <header className="twin-header">
@@ -92,7 +103,7 @@ export function DigitalTwin({ title, reading, priority, toolChanges, readingLabe
           {readingLabel && <p className="machine-muted">{readingLabel}</p>}
         </div>
         <div className="twin-controls">
-          {hardware3D && <button type="button" onClick={() => setRender3D((value) => !value)}>
+          {hardware3D && <button type="button" onClick={switchView}>
             {render3D ? 'Use 2D view' : 'Use 3D view'}
           </button>}
           {!prefersReduced && canMove && <button type="button" onClick={() => setPlaying((value) => !value)}>
@@ -102,9 +113,15 @@ export function DigitalTwin({ title, reading, priority, toolChanges, readingLabe
       </header>
       <div className="twin-layout">
         <div className="twin-viewport" ref={viewport} aria-hidden="true">
-          {render3D && hasBeenVisible ? <SceneBoundary fallback={diagram} onUnavailable={useFallback}>
-            <Suspense fallback={diagram}><ThreeScene state={state} motion={motion} onUnavailable={useFallback} /></Suspense>
-          </SceneBoundary> : diagram}
+          <TwinDiagram state={state} motion={motion && !show3D} />
+          {mount3D && hasBeenVisible && <div className="twin-scene-layer" data-visible={show3D}>
+            <SceneBoundary onUnavailable={useFallback}>
+              <Suspense fallback={null}>
+                <ThreeScene state={state} motion={motion && render3D}
+                  onReady={showScene} onUnavailable={useFallback} />
+              </Suspense>
+            </SceneBoundary>
+          </div>}
         </div>
         <dl className="twin-readings">
           <div><dt>Spindle speed</dt><dd>{decimal.format(state.rpm)} rpm
