@@ -1,8 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "CNC Servis health fixture",
-    "version": "0.1.0"
+    "title": "CNC Servis development fixtures",
+    "version": "0.1.0",
+    "description": "Temporary examples based on SPEC §3. The live response contract is tracked in issue #5."
   },
   "paths": {
     "/api/v1/health": {
@@ -36,6 +37,198 @@
                     "db",
                     "model_version"
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/fleet": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Fleet indicators",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "machine_counts_by_status": {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "attention": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "warning": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "critical": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "maintenance": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "offline": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "attention",
+                        "warning",
+                        "critical",
+                        "maintenance",
+                        "offline"
+                      ]
+                    },
+                    "open_recommendations_by_priority": {
+                      "type": "object",
+                      "properties": {
+                        "P1": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "P2": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "P3": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "P4": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "P1",
+                        "P2",
+                        "P3",
+                        "P4"
+                      ]
+                    },
+                    "risk_eur": {
+                      "type": "number"
+                    },
+                    "avoided_loss_eur": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "machine_counts_by_status",
+                    "open_recommendations_by_priority",
+                    "risk_eur",
+                    "avoided_loss_eur"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machines": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Dashboard machine summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "customer_name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "ok",
+                          "attention",
+                          "warning",
+                          "critical",
+                          "maintenance",
+                          "offline"
+                        ]
+                      },
+                      "latest_prediction": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "failure_probability": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "failure_probability"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "primary_recommendation": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action_name": {
+                                "type": "string"
+                              },
+                              "priority": {
+                                "type": "string",
+                                "enum": [
+                                  "P1",
+                                  "P2",
+                                  "P3",
+                                  "P4"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action_name",
+                              "priority"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "code",
+                      "customer_name",
+                      "status",
+                      "latest_prediction",
+                      "primary_recommendation"
+                    ]
+                  }
                 }
               }
             }

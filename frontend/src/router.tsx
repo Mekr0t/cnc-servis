@@ -2,10 +2,10 @@ import {
   BarChart3, BookOpen, ClipboardList, LayoutGrid, SlidersHorizontal, Wrench,
 } from 'lucide-react';
 import { createBrowserRouter } from 'react-router-dom';
+import { FleetOverview } from './components/fleet-overview';
 import { AppLayout, Screen } from './components/screens';
 
-const sections = [
-  { path: '/', title: 'Fleet overview', icon: LayoutGrid, description: 'Machine status and maintenance priorities will appear here.' },
+const destinations = [
   { path: '/recommendations', title: 'Recommendations', icon: ClipboardList, description: 'Maintenance recommendations will appear here.' },
   { path: '/work-orders', title: 'Work orders', icon: Wrench, description: 'Assigned maintenance work will appear here.' },
   { path: '/what-if', title: 'What-if simulator', icon: SlidersHorizontal, description: 'Prediction inputs and results will appear here.' },
@@ -13,13 +13,16 @@ const sections = [
   { path: '/actions', title: 'Action catalog', icon: BookOpen, description: 'Available maintenance actions will appear here.' },
 ];
 
+const sections = [{ path: '/', title: 'Fleet overview', icon: LayoutGrid }, ...destinations];
+
 export const router = createBrowserRouter([
   {
     element: <AppLayout sections={sections} />,
     children: [
-      ...sections.map(({ path, title, description }) => ({
+      { index: true, element: <FleetOverview /> },
+      ...destinations.map(({ path, title, description }) => ({
         path,
-        element: <Screen title={title} description={description} showHealth={path === '/'} />,
+        element: <Screen title={title} description={description} />,
       })),
       {
         path: '/machines/:id',

@@ -31,10 +31,6 @@ main { width: min(100%, 75rem); min-width: 0; padding: clamp(1.25rem, 5vw, 3.5re
 .screen-title { border-block-end: 1px solid var(--color-border); padding-block-end: .85rem; }
 h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17; }
 .empty { padding-block: 1.4rem; color: var(--color-muted-foreground); }
-.connection { display: flex; align-items: start; flex-wrap: wrap; gap: .75rem; border: 1px solid var(--color-border); border-inline-start: 4px solid var(--color-primary); padding: 1rem; max-width: 38rem; background: white; }
-.connection h2 { font-weight: 650; }
-.connection p { color: var(--color-muted-foreground); }
-.connection button { margin-inline-start: auto; }
 .back { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; color: var(--color-primary); text-decoration: underline; }
 
 @media (min-width: 52rem) {
@@ -43,3 +39,85 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
   .brand { margin-bottom: 1.5rem; }
   .rail ul { grid-template-columns: 1fr; }
 }
+
+.fleet-source {
+  display: inline-block;
+  margin-top: .75rem;
+  padding: .2rem .55rem;
+  background: #e3eff0;
+  color: var(--color-primary);
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.fleet-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+  margin-top: 1rem;
+  border-inline-start: 4px solid #9a3030;
+  background: #fff3ef;
+  padding: .75rem 1rem;
+}
+
+.fleet-metrics, .fleet-machines {
+  display: grid;
+  gap: .75rem;
+}
+
+.fleet-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  margin-block: 1.15rem 1.5rem;
+}
+
+.fleet-metrics > div, .fleet-card {
+  border: 1px solid var(--color-border);
+  background: white;
+  padding: .9rem 1rem;
+}
+
+.fleet-metrics dt, .fleet-metrics dd, .fleet-section-header p, .fleet-card p {
+  color: var(--color-muted-foreground);
+  font-size: .95rem;
+}
+
+.fleet-metrics .fleet-metric-value {
+  margin-block: .2rem;
+  color: var(--color-foreground);
+  font-size: 1.65rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fleet-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4rem 1rem;
+  margin-bottom: .65rem;
+}
+
+.fleet-section-header h2 { font-size: 1.35rem; font-weight: 700; }
+.fleet-machines { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+
+.fleet-card {
+  --machine-state: #285a43;
+  display: grid;
+  gap: .32rem;
+  height: 100%;
+  border-inline-start: 4px solid var(--machine-state);
+  overflow-wrap: anywhere;
+}
+
+.fleet-card[data-status="critical"] { --machine-state: #9a3030; }
+.fleet-card[data-status="warning"] { --machine-state: #805100; }
+.fleet-card[data-status="attention"] { --machine-state: #675716; }
+.fleet-card[data-status="maintenance"] { --machine-state: var(--color-primary); }
+.fleet-card[data-status="offline"] { --machine-state: #4a5260; }
+.fleet-card:hover { background: #f8fbfb; }
+.fleet-card h3 { font-size: 1.15rem; font-weight: 700; }
+.fleet-card-status { display: flex; flex-wrap: wrap; gap: .2rem .75rem; margin-block: .15rem; }
+.fleet-card-status span:first-child { color: var(--machine-state); font-weight: 700; }
+.fleet-card-link { margin-top: .35rem; color: var(--color-primary); font-size: .95rem; font-weight: 650; text-decoration: underline; }
