@@ -1,71 +1,117 @@
-import { useId } from 'react';
+import { useMemo } from 'react';
+import { orient, spindleGlow, spindleParts, toolPart, type Part, type Point3, type TwinModel } from './twin-model';
 import type { TwinState } from './twin-state';
 
-export function TwinDiagram({ state, motion }: { state: TwinState; motion: boolean }) {
-  const id = useId();
-  const steel = `url(#${id}-steel)`;
-  const enamel = `url(#${id}-enamel)`;
-  const hot = state.coolingLimited || state.heat >= 0.25;
+const sinElevation = 0.31;
+const cosElevation = Math.sqrt(1 - sinElevation ** 2);
+const camera: Point3 = [0.6 * cosElevation, sinElevation, 0.8 * cosElevation];
+const light: Point3 = [0.37, 0.88, 0.28];
+const unit = 74;
+
+const add = ([x, y, z]: Point3, [a, b, c]: Point3): Point3 => [x + a, y + b, z + c];
+const sub = ([x, y, z]: Point3, [a, b, c]: Point3): Point3 => [x - a, y - b, z - c];
+const dot = ([x, y, z]: Point3, [a, b, c]: Point3) => x * a + y * b + z * c;
+
+function project([x, y, z]: Point3): string {
+  const horizontal = 320 + unit * (0.8 * x - 0.6 * z);
+  const vertical = 267 + unit * ((0.6 * x + 0.8 * z) * sinElevation - y * cosElevation);
+  return `${horizontal.toFixed(1)},${vertical.toFixed(1)}`;
+}
+
+type Face = { points: string; depth: number; color: string; brightness: number; edge: boolean };
+
+function visibleFace(vertices: Point3[], color: string, edge: boolean): Face[] {
+  const [a, b, c] = vertices;
+  const [x, y, z] = sub(b, a);
+  const [u, v, w] = sub(c, a);
+  const normal: Point3 = [y * w - z * v, z * u - x * w, x * v - y * u];
+  if (dot(normal, camera) <= 0.00001) return [];
+  const brightness = 0.7 + 0.33 * Math.max(0, dot(normal, light) / Math.hypot(...normal));
+  const depth = vertices.reduce((total, point) => total + dot(point, camera), 0) / vertices.length;
+  return [{ points: vertices.map(project).join(' '), depth, color, brightness, edge }];
+}
+
+function partFaces(part: Part): Face[] {
+  if (part.kind === 'box') {
+    const [x, y, z] = part.size.map((value) => value / 2);
+    const corners: Point3[] = [
+      [-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z],
+      [-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z],
+    ];
+    return [[3, 2, 6, 7], [2, 1, 5, 6], [7, 6, 5, 4]].flatMap((side) =>
+      visibleFace(side.map((index) => add(part.center, corners[index])), part.color, true));
+  }
+  const segments = 16;
+  const ring = (radius: number, y: number) => Array.from({ length: segments }, (_, index) => {
+    const angle = 2 * Math.PI * index / segments;
+    return add(part.center, orient([Math.cos(angle) * radius, y, Math.sin(angle) * radius], part.axis));
+  });
+  const top = ring(part.radii[0], part.height / 2);
+  const bottom = ring(part.radii[1], -part.height / 2);
+  const sides = top.flatMap((vertex, index) => {
+    const next = (index + 1) % segments;
+    return visibleFace([bottom[index], vertex, top[next], bottom[next]], part.color, false);
+  });
+  return [...sides, ...visibleFace(top.slice().reverse(), part.color, false), ...visibleFace(bottom, part.color, false)];
+}
+
+function shade(color: string, brightness: number): string {
+  if (!color.startsWith('#')) return color;
+  const rgb = color.slice(1).match(/.{2}/g)?.map((channel) => Math.min(255, Math.round(parseInt(channel, 16) * brightness)));
+  return rgb ? `rgb(${rgb.join(' ')})` : color;
+}
+
+function mountedPoint(model: TwinModel, [x, y, z]: Point3) {
+  const { center, scale, axis } = model.spindle;
+  return add(center, orient([x * scale, y * scale, z * scale], axis));
+}
+
+const ghostGrid: Point3[][] = [
+  ...[-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3].map((x): Point3[] => [[x, 0, -2.4], [x, 0, 2.4]]),
+  ...[-2.4, -1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8, 2.4].map((z): Point3[] => [[-3, 0, z], [3, 0, z]]),
+];
+
+export function TwinDiagram({ model, state, motion }: { model: TwinModel; state: TwinState; motion: boolean }) {
+  const faces = useMemo(() => {
+    const { axis, scale } = model.spindle;
+    const cylinders = [...spindleParts.map(({ glow, ...part }) => ({
+      ...part, color: glow ? 'glow' : part.color,
+    })), { ...toolPart, color: 'tool' }];
+    return [
+      ...model.parts.flatMap(partFaces),
+      ...cylinders.flatMap(({ y, radii, height, color }) => partFaces({
+        kind: 'cylinder', center: mountedPoint(model, [0, y, 0]),
+        radii: [radii[0] * scale, radii[1] * scale], height: height * scale, axis, color,
+      })),
+    ].sort((a, b) => a.depth - b.depth);
+  }, [model]);
+  const glow = spindleGlow(state.heat, state.coolingLimited);
+  const animated = motion && state.revolutionsPerSecond > 0;
+  const flute: Point3[] = [[0.04, -0.59, 0.076], [-0.035, -0.72, 0.085], [0.03, -0.86, 0.084], [-0.027, -0.96, 0.077]];
+  const warning = Array.from({ length: 24 }, (_, index) => {
+    const angle = index * 2 * Math.PI / 24;
+    return project(mountedPoint(model, [0.46 * Math.cos(angle), -0.4, 0.46 * Math.sin(angle)]));
+  });
   return (
     <svg className="twin-diagram" viewBox="0 0 640 390" aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}-steel`} x1="0" x2="1" y1="0" y2="1">
-          <stop stopColor="#e0e7e7" />
-          <stop offset=".45" stopColor="#acbec0" />
-          <stop offset="1" stopColor="#728b91" />
-        </linearGradient>
-        <linearGradient id={`${id}-enamel`} x1="0" x2="0" y1="0" y2="1">
-          <stop stopColor="#a1b9bd" />
-          <stop offset="1" stopColor="#628089" />
-        </linearGradient>
-      </defs>
-      <path d="M45 297 419 194l174 74-367 102Z" fill="#dbe5e6" />
-      <path d="m78 311 373-103m-340 117 371-103m-338 117 369-103m-337 117 370-104
-        M91 284l181 73M145 269l180 73M199 254l179 73M253 239l178 73M307 224l177 73M361 209l176 73"
-        fill="none" stroke="#bdced0" strokeWidth="1" />
-      <path d="m110 303 131 54 288-80-134-45Z" fill="#68828a" opacity=".16" />
-      <path d="m106 300 32 13v13l-32-13Zm116 44 31 12v13l-31-12Zm272-69 29-8v13l-29 8Z" fill="#223941" />
-      <path d="m88 276 298-79 161 66-300 85Z" fill={steel} stroke="#264651" strokeWidth="2" />
-      <path d="M88 276v28l159 62v-18Z" fill="#31515b" stroke="#264651" strokeWidth="2" />
-      <path d="M247 348v18l300-84v-19Z" fill="#526f78" stroke="#264651" strokeWidth="2" />
-      <path d="m100 288 132 51m29 11 273-77" fill="none" stroke="#7d979d" strokeWidth="2" />
-      <path d="m129 130 106-28 55 21-105 30Z" fill="#91aaaf" stroke="#284b55" strokeWidth="2" />
-      <path d="M129 130v139l56 22V153Z" fill="#36565f" stroke="#284b55" strokeWidth="2" />
-      <path d="M185 153v138l105-30V123Z" fill={enamel} stroke="#284b55" strokeWidth="2" />
-      <path d="m207 181 62-18v92l-62 17Z" fill="#486773" stroke="#35545f" strokeWidth="1.5" />
-      <path d="M219 179v85m39-96v85" fill="none" stroke="#a3b8bd" strokeWidth="4" />
-      <path d="m254 292 130-36 65 29-124 43-71-31Z" fill="#314f59" stroke="#284b55" strokeWidth="2" />
-      <path d="m235 273 132-36 103 43-130 36Z" fill={steel} stroke="#284b55" strokeWidth="2" />
-      <path d="M235 273v13l105 43v-13l130-36v14L340 329Z" fill="#496974" stroke="#284b55" strokeWidth="2" />
-      <path d="m257 272 85 35m-47-46 85 35m-48-46 85 35m-49-46 85 35"
-        stroke="#456571" fill="none" strokeWidth="2" />
-      <path d="m303 272 71-20 62 25-71 21Z" fill="#304e58" stroke="#264651" strokeWidth="2" />
-      <path d="m320 260 53-14 40 17-54 15Z" fill="#d5dddd" stroke="#557079" strokeWidth="2" />
-      <path d="M320 260v11l39 17v-10l54-15v11l-54 14Z" fill="#859b9e" stroke="#557079" strokeWidth="2" />
-      <path d="m306 261 17-5 41 18-17 5Zm79-20 17-4 40 17-17 5Z" fill={steel} stroke="#344f59" strokeWidth="1.5" />
-      <path d="m306 261 41 18 17-5v11l-17 5-41-18Zm79-20 40 18 17-5v11l-17 5-12-6v-8l-28-12Z"
-        fill="#5b7680" stroke="#344f59" strokeWidth="1.5" />
-      <path d="m160 117 163-47 117 48-163 48Z" fill={steel} stroke="#264651" strokeWidth="2" />
-      <path d="M160 117v37l117 45v-33Z" fill="#476973" stroke="#264651" strokeWidth="2" />
-      <path d="M277 166v33l163-48v-33Z" fill={enamel} stroke="#264651" strokeWidth="2" />
-      <path d="m299 167 72-20v17l-72 21Z" fill="#253e47" stroke="#294752" strokeWidth="1.5" />
-      <path d="m307 169 39-11v8l-39 11Z" fill="#6d9595" />
-      <path d="m353 156 4-1v6l-4 1Zm7-2 4-1v6l-4 1Z" fill="#bccece" />
-      <path d="m391 141 35-10m-35 16 35-10m-35 16 35-10" stroke="#486771" strokeWidth="2" />
-      <path d="M327 187v26c0 12 53 13 53 0v-41Z" fill={steel} stroke="#24424c" strokeWidth="2" />
-      <path d="M334 189v22m38-31v30" stroke="#61818a" strokeWidth="2" />
-      <ellipse cx="353.5" cy="214" rx="26.5" ry="9" fill="#456570" stroke="#284750" strokeWidth="2" />
-      <ellipse className="twin-diagram-heat" cx="353.5" cy="215" rx="33" ry="15"
-        fill={hot ? '#ee833e' : '#209384'} fillOpacity={0.1 + state.heat * 0.36} />
-      <ellipse cx="353.5" cy="215" rx="20" ry="6" fill="none" stroke={hot ? '#ae5123' : '#288977'}
-        strokeWidth={2 + state.heat * 3} />
-      <path d="M340 217v6l7 8h13l7-8v-6c-7 5-20 5-27 0Z" fill={steel} stroke="#344f59" strokeWidth="1.5" />
-      <path d="M347 230v27l6 9 7-9v-27Z" fill={state.toolColor} stroke="#264651" strokeWidth="1.5" />
-      <path d="m349 235 9-3m-9 10 9-3m-9 10 9-3m-9 10 9-3"
-        className={motion && state.revolutionsPerSecond > 0 ? 'twin-tool-motion' : undefined} fill="none" stroke="#eef8f3" strokeWidth="2" strokeDasharray="4 2"
-        style={motion && state.revolutionsPerSecond > 0 ? { animationDuration: 1 / state.revolutionsPerSecond + 's' } : undefined} />
-      {state.urgent && <ellipse className={motion ? 'twin-warning-motion' : undefined}
-        cx="353.5" cy="215" rx="41" ry="17" fill="none" stroke="#ac352c" strokeWidth="4" strokeDasharray="6 4" />}
+      <g fill="none" stroke="#c4d2d3" strokeWidth="1">
+        {ghostGrid.map((line) => {
+          const points = line.map(project).join(' ');
+          return <polyline key={points} points={points} />;
+        })}
+      </g>
+      {faces.map((face, index) => (
+        <polygon key={index} points={face.points}
+          fill={face.color === 'tool' ? state.toolColor : face.color === 'glow' ? glow : shade(face.color, face.brightness)}
+          stroke={face.edge ? shade(face.color, face.brightness * 0.7) : undefined}
+          strokeWidth=".65" strokeLinejoin="round" />
+      ))}
+      <polyline points={flute.map((point) => project(mountedPoint(model, point))).join(' ')}
+        fill="none" stroke="#eff4ee" strokeWidth="1.5" strokeDasharray="4 2"
+        className={animated ? 'twin-tool-motion' : undefined}
+        style={animated ? { animationDuration: 1 / state.revolutionsPerSecond + 's' } : undefined} />
+      {state.urgent && <polygon points={warning.join(' ')} className={motion ? 'twin-warning-motion' : undefined}
+        fill="none" stroke="#ac352c" strokeWidth="2.6" strokeDasharray="5 3" />}
     </svg>
   );
 }

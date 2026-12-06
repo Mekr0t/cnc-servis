@@ -6,6 +6,7 @@ import { decimal, wholeNumber } from '@/lib/formats';
 import { HDF_DELTA_T_K } from '@/lib/telemetry-limits';
 import { TOOL_LIFE_MIN } from '@/lib/what-if-limits';
 import { TwinDiagram } from './twin-diagram';
+import { getTwinModel } from './twin-model';
 import { describeTwin, type TwinPriority, type TwinReading } from './twin-state';
 
 const ThreeScene = lazy(async () => ({ default: (await import('./twin-scene')).TwinScene }));
@@ -51,6 +52,7 @@ class SceneBoundary extends Component<{ children: ReactNode; onUnavailable: () =
 
 type TwinProps = {
   title: string;
+  machineModel?: string;
   reading: TwinReading;
   priority?: TwinPriority | null;
   toolChanges?: number;
@@ -58,7 +60,7 @@ type TwinProps = {
   spindleAvailable?: boolean;
 };
 
-export function DigitalTwin({ title, reading, priority, toolChanges, readingLabel, spindleAvailable = true }: TwinProps) {
+export function DigitalTwin({ title, machineModel, reading, priority, toolChanges, readingLabel, spindleAvailable = true }: TwinProps) {
   const heading = useId();
   const viewport = useRef<HTMLDivElement>(null);
   const [hardware3D] = useState(supports3D);
@@ -76,6 +78,8 @@ export function DigitalTwin({ title, reading, priority, toolChanges, readingLabe
     setSceneReady(false);
   }, []);
   const state = describeTwin(reading, priority, spindleAvailable);
+  const model = getTwinModel(machineModel);
+  const modelName = model.id === 'generic' ? model.label : `${model.id} · ${model.label}`;
   const canMove = state.revolutionsPerSecond > 0 || state.urgent !== null;
   const motion = playing && !prefersReduced && visible && canMove;
   const show3D = render3D && sceneReady;
@@ -96,10 +100,11 @@ export function DigitalTwin({ title, reading, priority, toolChanges, readingLabe
   }, []);
 
   return (
-    <section className="machine-panel twin-panel" aria-labelledby={heading}>
+    <section className="machine-panel twin-panel" aria-labelledby={heading} data-machine-model={model.id}>
       <header className="twin-header">
         <div>
           <h2 id={heading}>{title}</h2>
+          <p className="twin-model-name">{modelName}</p>
           {readingLabel && <p className="machine-muted">{readingLabel}</p>}
         </div>
         <div className="twin-controls">
@@ -113,11 +118,11 @@ export function DigitalTwin({ title, reading, priority, toolChanges, readingLabe
       </header>
       <div className="twin-layout">
         <div className="twin-viewport" ref={viewport} aria-hidden="true">
-          <TwinDiagram state={state} motion={motion && !show3D} />
+          <TwinDiagram model={model} state={state} motion={motion && !show3D} />
           {mount3D && hasBeenVisible && <div className="twin-scene-layer" data-visible={show3D}>
             <SceneBoundary onUnavailable={useFallback}>
               <Suspense fallback={null}>
-                <ThreeScene state={state} motion={motion && render3D}
+                <ThreeScene model={model} state={state} motion={motion && render3D}
                   onReady={showScene} onUnavailable={useFallback} />
               </Suspense>
             </SceneBoundary>

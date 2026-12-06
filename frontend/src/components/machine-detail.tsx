@@ -214,7 +214,8 @@ function TwinView({ machine }: { machine: Machine }) {
       message="Could not refresh the digital twin. Showing the last available reading." />}
     {recommendations.isError && <LoadError busy={recommendations.isFetching} onRetry={() => void recommendations.refetch()}
       message={recommendations.data ? 'Could not refresh recommendation priority.' : 'Could not load recommendation priority.'} />}
-    <DigitalTwin title="Digital twin" reading={reading.data} priority={priority} toolChanges={machine.tool_change_seq}
+    <DigitalTwin title="Digital twin" machineModel={machine.model}
+      reading={reading.data} priority={priority} toolChanges={machine.tool_change_seq}
       readingLabel={`Latest reading ${displayDate(reading.data.ts)}`}
       spindleAvailable={machine.status !== 'offline' && machine.status !== 'maintenance'} />
   </>;

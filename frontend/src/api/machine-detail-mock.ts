@@ -9,6 +9,7 @@ const interval = 5_000;
 const warmup = 55_000;
 const startupTime = Date.now();
 const changes = new Map<number, Array<{ scenario: Scenario; at: number }>>();
+const sampleModels = ['VMC 850', 'VMC 850', '5AX 650', 'HMC 500', 'CM 400', 'CM 400'] as const;
 
 const profiles = {
   normal: { air: 300, process: 310.5, speed: 1510, torque: 42, wear: 85, probability: 0.12 },
@@ -84,7 +85,7 @@ export function getSampleMachine(id: number): MachineDetail {
   const { failure_probability, is_failure_predicted, ts } = prediction;
   const dispatch = sampleDispatchMachine(id);
   return {
-    ...sampleMachineFields(id), customer_id: id <= 3 ? 1 : 2, model: 'CNC milling machine',
+    ...sampleMachineFields(id), customer_id: id <= 3 ? 1 : 2, model: sampleModels[id - 1],
     hourly_downtime_cost_eur: id === 5 ? 250 : 150, installed_at: null,
     latest_reading: reading, latest_prediction: { failure_probability, is_failure_predicted, ts },
     primary_recommendation: dispatch?.primary_recommendation ?? null,

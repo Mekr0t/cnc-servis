@@ -349,6 +349,7 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
 
 .twin-panel { margin-block: 1rem; padding: clamp(.85rem, 2.2vw, 1.4rem); }
 .twin-header h2 { margin-bottom: .15rem; }
+.twin-model-name { color: var(--color-primary); font-size: .92rem; font-weight: 650; }
 .twin-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .45rem 1rem; margin-bottom: .75rem; }
 .twin-controls { display: flex; flex-wrap: wrap; gap: .4rem; }
 .twin-controls button { min-height: 2.75rem; border: 1px solid #879ba3; border-radius: .25rem; padding-inline: .65rem;
