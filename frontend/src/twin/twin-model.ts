@@ -63,8 +63,8 @@ function table(x: number, z: number, width: number, depth: number): Part[] {
 function vise(x: number, z: number, scale = 1): Part[] {
   return [
     box([x, 0.8225, z], [1.32 * scale, 0.075, 0.78 * scale], frame),
-    ...[-1, 1].map((side) => box([x + side * 0.49 * scale, 0.95, z], [0.18 * scale, 0.18, 0.69 * scale])),
-    box([x, 0.965, z], [0.79 * scale, 0.2, 0.54 * scale], bright),
+    ...[-1, 1].map((side) => box([x + side * 0.485 * scale, 0.95, z], [0.18 * scale, 0.18, 0.69 * scale])),
+    box([x, 0.96, z], [0.79 * scale, 0.2, 0.54 * scale], bright),
   ];
 }
 
@@ -93,17 +93,17 @@ const fiveAxis: TwinModel = {
   spindle: { center: [0, 2.48, 0.08], axis: 'y', scale: 0.96 },
   parts: [
     ...base(4.6, 3.0),
-    box([0, 1.69, -1.24], [4.1, 2.35, 0.27], frame),
-    ...[-1.87, 1.87].map((x) => box([x, 1.64, -0.43], [0.45, 2.23, 1.9], enamel)),
+    box([0, 1.685, -1.24], [4.1, 2.35, 0.27], frame),
+    ...[-1.87, 1.87].map((x) => box([x, 1.625, -0.43], [0.45, 2.23, 1.9], enamel)),
     box([0, 2.84, -0.43], [4.19, 0.48, 1.72], enamel),
     box([0, 3.105, -0.43], [4.12, 0.05, 1.68], bright),
     box([0, 2.535, 0.08], [0.82, 0.13, 0.78], frame),
     ...consoleAt(1.37, 2.85, 0.45, 0.86),
     box([0, 0.625, 0.24], [2.64, 0.23, 1.65], frame),
-    ...[-0.94, 0.94].flatMap((x) => [
-      box([x, 0.98, 0.24], [0.33, 0.48, 1.0], enamel),
-      cylinder([x, 1.14, 0.24], 0.33, 0.36, steel, 'x'),
-      cylinder([x + 0.19, 1.14, 0.24], 0.2, 0.035, bright, 'x'),
+    ...[-1, 1].flatMap((side) => [
+      box([side * 0.94, 0.98, 0.24], [0.33, 0.48, 1.0], enamel),
+      cylinder([side * 0.94, 1.14, 0.24], 0.33, 0.44, steel, 'x'),
+      cylinder([side * 1.17, 1.14, 0.24], 0.2, 0.035, bright, 'x'),
     ]),
     cylinder([0, 1.022, 0.19], 0.72, 0.2, frame),
     cylinder([0, 1.14, 0.19], 0.63, 0.065, steel),
@@ -119,7 +119,7 @@ const horizontal: TwinModel = {
   parts: [
     ...base(4.55, 3.15),
     box([0, 1.61, -1.28], [4.13, 2.2, 0.32], frame),
-    box([-1.65, 1.64, -0.59], [0.58, 2.23, 1.78], enamel),
+    box([-1.65, 1.625, -0.59], [0.58, 2.23, 1.78], enamel),
     box([0, 2.78, -0.69], [4.17, 0.27, 1.48], enamel),
     box([0, 2.93, -0.69], [4.1, 0.045, 1.42], bright),
     ...[-0.24, 0.74].map((x) => box([x, 1.65, -1.093], [0.075, 1.48, 0.065])),
@@ -134,24 +134,25 @@ const horizontal: TwinModel = {
   ],
 };
 
+const compactCenter = 0.12;
 const compact: TwinModel = {
   id: 'CM 400',
   label: 'Compact milling machine',
-  spindle: { center: [0.12, 1.8, 0.17], axis: 'y', scale: 0.68 },
+  spindle: { center: [compactCenter, 1.8, 0.17], axis: 'y', scale: 0.68 },
   parts: [
     ...base(3.1, 2.12),
-    box([-0.23, 1.19, -0.6], [0.66, 1.36, 0.61], frame),
-    box([-0.23, 1.28, -0.272], [0.46, 1.24, 0.055], enamel),
-    ...[-0.4, -0.06].map((x) => box([x, 1.27, -0.235], [0.044, 1.13, 0.034])),
-    box([0, 1.985, -0.15], [1.12, 0.37, 1.02], '#779894'),
-    box([0.12, 1.815, 0.17], [0.5, 0.12, 0.44], frame),
-    cylinder([0.06, 2.19, -0.18], 0.29, 0.04, steel),
-    cylinder([0.06, 2.415, -0.18], 0.225, 0.41, frame),
-    ...[2.26, 2.335, 2.41, 2.485, 2.56].map((y) => cylinder([0.06, y, -0.18], 0.251, 0.025)),
-    cylinder([0.06, 2.635, -0.18], 0.203, 0.065, '#779894'),
+    box([compactCenter, 1.19, -0.6], [0.66, 1.36, 0.61], frame),
+    box([compactCenter, 1.28, -0.272], [0.46, 1.24, 0.055], enamel),
+    ...[-0.17, 0.17].map((offset) => box([compactCenter + offset, 1.27, -0.235], [0.044, 1.13, 0.034])),
+    box([compactCenter, 1.985, -0.15], [1.12, 0.37, 1.02], '#779894'),
+    box([compactCenter, 1.815, 0.17], [0.5, 0.12, 0.44], frame),
+    cylinder([compactCenter, 2.19, -0.18], 0.29, 0.04, steel),
+    cylinder([compactCenter, 2.415, -0.18], 0.225, 0.41, frame),
+    ...[2.26, 2.335, 2.41, 2.485, 2.56].map((y) => cylinder([compactCenter, y, -0.18], 0.251, 0.025)),
+    cylinder([compactCenter, 2.635, -0.18], 0.203, 0.065, '#779894'),
     ...consoleAt(-0.94, 0.295, 1.079, 0.65),
-    ...table(0.12, 0.23, 1.52, 1.06),
-    ...vise(0.12, 0.17, 0.74),
+    ...table(compactCenter, 0.23, 1.52, 1.06),
+    ...vise(compactCenter, 0.17, 0.74),
   ],
 };
 

@@ -16,7 +16,7 @@ const dot = ([x, y, z]: Point3, [a, b, c]: Point3) => x * a + y * b + z * c;
 function project([x, y, z]: Point3): string {
   const horizontal = 320 + unit * (0.8 * x - 0.6 * z);
   const vertical = 267 + unit * ((0.6 * x + 0.8 * z) * sinElevation - y * cosElevation);
-  return `${horizontal.toFixed(1)},${vertical.toFixed(1)}`;
+  return `${horizontal.toFixed(2)},${vertical.toFixed(2)}`;
 }
 
 type Face = { vertices: Point3[]; normal: Point3; color: string; brightness: number; cutterPhase?: number };
@@ -110,7 +110,8 @@ export function TwinDiagram({ model, state, motion }: { model: TwinModel; state:
         const isCutter = face.color === 'tool';
         const duration = face.phase === undefined ? null : turnDuration;
         const color = isCutter ? state.toolColor : face.color === 'glow' ? glow : shade(face.color, face.brightness);
-        return <polygon key={index} points={face.points} fill={color} stroke={color} strokeWidth=".25" strokeLinejoin="round"
+        return <polygon key={index} points={face.points} fill={color} stroke={color} strokeWidth=".65"
+          strokeLinejoin="round" vectorEffect="non-scaling-stroke" paintOrder="stroke fill"
           className={duration === null ? undefined : 'twin-cutter-sheen'}
           style={isCutter ? {
             filter: `brightness(${face.brightness})`,
