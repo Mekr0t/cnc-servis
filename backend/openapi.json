@@ -1,0 +1,4196 @@
+{
+  "components": {
+    "schemas": {
+      "AcceptRecommendation": {
+        "description": "Body of POST /recommendations/{id}/accept: creates a work order.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "planned_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601; without a zone it is taken as UTC",
+            "title": "Planned For"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Id"
+          }
+        },
+        "title": "AcceptRecommendation",
+        "type": "object"
+      },
+      "ActionOut": {
+        "properties": {
+          "action_type": {
+            "$ref": "#/components/schemas/ActionType"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "applicability": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "conditions under which the action qualifies, e.g. {'tool_wear_min_gte': 60}",
+            "title": "Applicability",
+            "type": "object"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "downtime_hours": {
+            "title": "Downtime Hours",
+            "type": "number"
+          },
+          "effectiveness": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "mode risk reduction per failure mode, e.g. {'HDF': 0.9}",
+            "title": "Effectiveness",
+            "type": "object"
+          },
+          "labor_hours": {
+            "title": "Labor Hours",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parts_cost_eur": {
+            "title": "Parts Cost Eur",
+            "type": "number"
+          },
+          "productivity_loss_hours": {
+            "title": "Productivity Loss Hours",
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "action_type",
+          "description",
+          "parts_cost_eur",
+          "labor_hours",
+          "downtime_hours",
+          "productivity_loss_hours",
+          "effectiveness",
+          "applicability",
+          "active"
+        ],
+        "title": "ActionOut",
+        "type": "object"
+      },
+      "ActionType": {
+        "enum": [
+          "immediate",
+          "preventive",
+          "parameter",
+          "planning",
+          "monitoring"
+        ],
+        "title": "ActionType",
+        "type": "string"
+      },
+      "ActiveModel": {
+        "properties": {
+          "algorithm": {
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "threshold": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "trained_at": {
+            "format": "date-time",
+            "title": "Trained At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "algorithm",
+          "threshold",
+          "trained_at"
+        ],
+        "title": "ActiveModel",
+        "type": "object"
+      },
+      "ClassCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "failure": {
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Failure",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "failure",
+          "label",
+          "count",
+          "percent"
+        ],
+        "title": "ClassCount",
+        "type": "object"
+      },
+      "ClassDistribution": {
+        "properties": {
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassCount"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/ModeCount"
+            },
+            "title": "Modes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "classes",
+          "modes"
+        ],
+        "title": "ClassDistribution",
+        "type": "object"
+      },
+      "CompleteWorkOrder": {
+        "description": "Body of POST /work-orders/{id}/complete.",
+        "properties": {
+          "actual_cost_eur": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Cost Eur"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "title": "CompleteWorkOrder",
+        "type": "object"
+      },
+      "Confusion": {
+        "properties": {
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "tn": {
+            "title": "Tn",
+            "type": "integer"
+          },
+          "tp": {
+            "title": "Tp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tn",
+          "fp",
+          "fn",
+          "tp"
+        ],
+        "title": "Confusion",
+        "type": "object"
+      },
+      "CreateWorkOrder": {
+        "description": "Body of POST /work-orders (manual work order, without a recommendation).",
+        "properties": {
+          "action_code": {
+            "title": "Action Code",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkOrderKind"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "integer"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "planned_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned For"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Id"
+          }
+        },
+        "required": [
+          "machine_id",
+          "action_code",
+          "kind",
+          "priority"
+        ],
+        "title": "CreateWorkOrder",
+        "type": "object"
+      },
+      "Criticality": {
+        "enum": [
+          "A",
+          "B",
+          "C"
+        ],
+        "title": "Criticality",
+        "type": "string"
+      },
+      "DatasetAnalysis": {
+        "description": "GET /analytics/dataset.",
+        "properties": {
+          "class_distribution": {
+            "$ref": "#/components/schemas/ClassDistribution"
+          },
+          "mode_colors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Mode Colors",
+            "type": "object"
+          },
+          "speed_torque": {
+            "$ref": "#/components/schemas/SpeedTorque"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DatasetSummary"
+          }
+        },
+        "required": [
+          "summary",
+          "class_distribution",
+          "mode_colors",
+          "speed_torque"
+        ],
+        "title": "DatasetAnalysis",
+        "type": "object"
+      },
+      "DatasetPoint": {
+        "properties": {
+          "failure": {
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Failure",
+            "type": "integer"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "rpm": {
+            "title": "Rpm",
+            "type": "number"
+          },
+          "torque": {
+            "title": "Torque",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rpm",
+          "torque",
+          "failure",
+          "mode"
+        ],
+        "title": "DatasetPoint",
+        "type": "object"
+      },
+      "DatasetSplit": {
+        "properties": {
+          "positives": {
+            "title": "Positives",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "test_rows": {
+            "title": "Test Rows",
+            "type": "integer"
+          },
+          "train_rows": {
+            "title": "Train Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "positives",
+          "train_rows",
+          "test_rows"
+        ],
+        "title": "DatasetSplit",
+        "type": "object"
+      },
+      "DatasetSummary": {
+        "properties": {
+          "dummy_accuracy": {
+            "title": "Dummy Accuracy",
+            "type": "number"
+          },
+          "failure_count": {
+            "title": "Failure Count",
+            "type": "integer"
+          },
+          "failure_rate": {
+            "title": "Failure Rate",
+            "type": "number"
+          },
+          "failure_rate_by_variant": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Failure Rate By Variant",
+            "type": "object"
+          },
+          "failure_without_mode": {
+            "title": "Failure Without Mode",
+            "type": "integer"
+          },
+          "mode_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Mode Counts",
+            "type": "object"
+          },
+          "multi_mode_rows": {
+            "title": "Multi Mode Rows",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "variant_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Variant Counts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "rows",
+          "failure_count",
+          "failure_rate",
+          "dummy_accuracy",
+          "failure_without_mode",
+          "multi_mode_rows",
+          "mode_counts",
+          "variant_counts",
+          "failure_rate_by_variant"
+        ],
+        "title": "DatasetSummary",
+        "type": "object"
+      },
+      "Derived": {
+        "description": "Derived values of a reading (app.ml.features.derive), unrounded.",
+        "properties": {
+          "delta_t_k": {
+            "title": "Delta T K",
+            "type": "number"
+          },
+          "power_w": {
+            "title": "Power W",
+            "type": "number"
+          },
+          "strain_min_nm": {
+            "title": "Strain Min Nm",
+            "type": "number"
+          },
+          "tool_life_remaining_min": {
+            "description": "TOOL_LIFE_LIMIT_MIN - tool wear; negative past the limit",
+            "title": "Tool Life Remaining Min",
+            "type": "number"
+          }
+        },
+        "required": [
+          "delta_t_k",
+          "power_w",
+          "strain_min_nm",
+          "tool_life_remaining_min"
+        ],
+        "title": "Derived",
+        "type": "object"
+      },
+      "DummyReport": {
+        "description": "DummyClassifier (always \"no failure\"): the baseline of every metric.",
+        "properties": {
+          "cv": {
+            "$ref": "#/components/schemas/Scores"
+          },
+          "test": {
+            "$ref": "#/components/schemas/TestScores"
+          }
+        },
+        "required": [
+          "cv",
+          "test"
+        ],
+        "title": "DummyReport",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "description": "Error body of 4xx/5xx responses (FastAPI standard). For 422 `detail` is a\nlist of validation errors instead (`HTTPValidationError`).",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExpectedCost": {
+        "properties": {
+          "at_0_5": {
+            "title": "At 0 5",
+            "type": "number"
+          },
+          "at_threshold": {
+            "title": "At Threshold",
+            "type": "number"
+          },
+          "never_alarm": {
+            "title": "Never Alarm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at_threshold",
+          "at_0_5",
+          "never_alarm"
+        ],
+        "title": "ExpectedCost",
+        "type": "object"
+      },
+      "Factors": {
+        "description": "Breakdown of the decision behind a recommendation (risk, cost, time, priority).\n\nFilled by the prescriptive engine; the field set is part of the contract.",
+        "properties": {
+          "action_cost_eur": {
+            "title": "Action Cost Eur",
+            "type": "number"
+          },
+          "criticality": {
+            "$ref": "#/components/schemas/Criticality"
+          },
+          "deadline_hours": {
+            "description": "hours from the prediction to deadline",
+            "title": "Deadline Hours",
+            "type": "number"
+          },
+          "downtime_hours": {
+            "title": "Downtime Hours",
+            "type": "number"
+          },
+          "hourly_downtime_cost_eur": {
+            "title": "Hourly Downtime Cost Eur",
+            "type": "number"
+          },
+          "most_likely_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailureMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "argmax of the mode probabilities; null without a failure signal"
+          },
+          "net_benefit_eur": {
+            "title": "Net Benefit Eur",
+            "type": "number"
+          },
+          "p_failure": {
+            "description": "failure probability",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "P Failure",
+            "type": "number"
+          },
+          "risk_eur": {
+            "description": "expected loss without intervention",
+            "title": "Risk Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "p_failure",
+          "most_likely_mode",
+          "risk_eur",
+          "action_cost_eur",
+          "net_benefit_eur",
+          "downtime_hours",
+          "criticality",
+          "hourly_downtime_cost_eur",
+          "deadline_hours"
+        ],
+        "title": "Factors",
+        "type": "object"
+      },
+      "FailureMode": {
+        "description": "Modelled failure modes (order of app.ml.inference.MODE_LABELS).",
+        "enum": [
+          "TWF",
+          "HDF",
+          "PWF",
+          "OSF"
+        ],
+        "title": "FailureMode",
+        "type": "string"
+      },
+      "FleetKpis": {
+        "description": "GET /analytics/fleet.",
+        "properties": {
+          "avoided_loss_eur": {
+            "description": "sum of net_benefit_eur of completed recommendations",
+            "title": "Avoided Loss Eur",
+            "type": "number"
+          },
+          "expected_loss_eur": {
+            "description": "for each machine the risk_eur of its most recent open primary recommendation, summed over machines",
+            "title": "Expected Loss Eur",
+            "type": "number"
+          },
+          "machine_counts_by_status": {
+            "$ref": "#/components/schemas/StatusCounts"
+          },
+          "open_recommendations_by_priority": {
+            "$ref": "#/components/schemas/PriorityCounts"
+          }
+        },
+        "required": [
+          "machine_counts_by_status",
+          "open_recommendations_by_priority",
+          "expected_loss_eur",
+          "avoided_loss_eur"
+        ],
+        "title": "FleetKpis",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "properties": {
+          "db": {
+            "title": "Db",
+            "type": "boolean"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "db",
+          "model_version"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "IngestResult": {
+        "description": "Response of POST /machines/{id}/readings.",
+        "properties": {
+          "prediction": {
+            "$ref": "#/components/schemas/MachinePrediction"
+          },
+          "reading_id": {
+            "title": "Reading Id",
+            "type": "integer"
+          },
+          "recommendations": {
+            "description": "recommendations created or updated by this reading",
+            "items": {
+              "$ref": "#/components/schemas/RecommendationOut"
+            },
+            "title": "Recommendations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reading_id",
+          "prediction",
+          "recommendations"
+        ],
+        "title": "IngestResult",
+        "type": "object"
+      },
+      "InputRange": {
+        "properties": {
+          "max": {
+            "title": "Max",
+            "type": "number"
+          },
+          "min": {
+            "title": "Min",
+            "type": "number"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "InputRange",
+        "type": "object"
+      },
+      "InputRanges": {
+        "description": "Training min/max of the raw inputs: the what-if sliders use these bounds.",
+        "properties": {
+          "columns": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InputRange"
+            },
+            "title": "Columns",
+            "type": "object"
+          },
+          "split": {
+            "title": "Split",
+            "type": "string"
+          }
+        },
+        "required": [
+          "split",
+          "columns"
+        ],
+        "title": "InputRanges",
+        "type": "object"
+      },
+      "IsolinePoint": {
+        "properties": {
+          "rpm": {
+            "title": "Rpm",
+            "type": "number"
+          },
+          "torque": {
+            "title": "Torque",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rpm",
+          "torque"
+        ],
+        "title": "IsolinePoint",
+        "type": "object"
+      },
+      "MachineDetail": {
+        "description": "GET /machines/{id}.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "criticality": {
+            "$ref": "#/components/schemas/Criticality"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "hourly_downtime_cost_eur": {
+            "title": "Hourly Downtime Cost Eur",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "installed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed At"
+          },
+          "latest_prediction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PredictionBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_reading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MachineReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "primary_recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecommendationBrief"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the open primary recommendation with the highest priority"
+          },
+          "quality_variant": {
+            "$ref": "#/components/schemas/QualityVariant"
+          },
+          "sim_scenario": {
+            "$ref": "#/components/schemas/SimScenario"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MachineStatus"
+          },
+          "tool_change_seq": {
+            "description": "incremented by a completed TOOL_REPLACE; the simulator resets the tool wear when it grows (SPEC §6)",
+            "title": "Tool Change Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "customer_name",
+          "criticality",
+          "quality_variant",
+          "status",
+          "sim_scenario",
+          "tool_change_seq",
+          "latest_reading",
+          "latest_prediction",
+          "primary_recommendation",
+          "customer_id",
+          "model",
+          "hourly_downtime_cost_eur",
+          "installed_at"
+        ],
+        "title": "MachineDetail",
+        "type": "object"
+      },
+      "MachineEventIn": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/FailureMode"
+          },
+          "type": {
+            "const": "failure",
+            "default": "failure",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "MachineEventIn",
+        "type": "object"
+      },
+      "MachineEventOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "integer"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FailureMode"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "type": {
+            "const": "failure",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "machine_id",
+          "type",
+          "mode",
+          "ts"
+        ],
+        "title": "MachineEventOut",
+        "type": "object"
+      },
+      "MachinePrediction": {
+        "description": "A stored prediction (GET /machines/{id}/predictions item, SPEC §3).",
+        "properties": {
+          "derived": {
+            "$ref": "#/components/schemas/Derived"
+          },
+          "failure_probability": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Failure Probability",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_failure_predicted": {
+            "title": "Is Failure Predicted",
+            "type": "boolean"
+          },
+          "mode_probabilities": {
+            "$ref": "#/components/schemas/ModeProbabilities"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "reading_id": {
+            "title": "Reading Id",
+            "type": "integer"
+          },
+          "threshold": {
+            "description": "threshold of the model that made the prediction",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "top_factors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TopFactor"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "only when failure_probability >= threshold, otherwise null",
+            "title": "Top Factors"
+          },
+          "ts": {
+            "description": "timestamp of the reading",
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reading_id",
+          "ts",
+          "model_version",
+          "failure_probability",
+          "threshold",
+          "is_failure_predicted",
+          "mode_probabilities",
+          "derived",
+          "top_factors"
+        ],
+        "title": "MachinePrediction",
+        "type": "object"
+      },
+      "MachineReading": {
+        "properties": {
+          "air_temp_k": {
+            "title": "Air Temp K",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "integer"
+          },
+          "process_temp_k": {
+            "title": "Process Temp K",
+            "type": "number"
+          },
+          "quality_variant": {
+            "$ref": "#/components/schemas/QualityVariant"
+          },
+          "rotational_speed_rpm": {
+            "title": "Rotational Speed Rpm",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReadingSource"
+          },
+          "tool_wear_min": {
+            "title": "Tool Wear Min",
+            "type": "integer"
+          },
+          "torque_nm": {
+            "title": "Torque Nm",
+            "type": "number"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "machine_id",
+          "ts",
+          "quality_variant",
+          "air_temp_k",
+          "process_temp_k",
+          "rotational_speed_rpm",
+          "torque_nm",
+          "tool_wear_min",
+          "source"
+        ],
+        "title": "MachineReading",
+        "type": "object"
+      },
+      "MachineStatus": {
+        "enum": [
+          "ok",
+          "attention",
+          "warning",
+          "critical",
+          "maintenance",
+          "offline"
+        ],
+        "title": "MachineStatus",
+        "type": "string"
+      },
+      "MachineSummary": {
+        "description": "GET /machines item: the machine with its latest data (dashboard).",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "criticality": {
+            "$ref": "#/components/schemas/Criticality"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "latest_prediction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PredictionBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_reading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MachineReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "primary_recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecommendationBrief"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the open primary recommendation with the highest priority"
+          },
+          "quality_variant": {
+            "$ref": "#/components/schemas/QualityVariant"
+          },
+          "sim_scenario": {
+            "$ref": "#/components/schemas/SimScenario"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MachineStatus"
+          },
+          "tool_change_seq": {
+            "description": "incremented by a completed TOOL_REPLACE; the simulator resets the tool wear when it grows (SPEC §6)",
+            "title": "Tool Change Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "customer_name",
+          "criticality",
+          "quality_variant",
+          "status",
+          "sim_scenario",
+          "tool_change_seq",
+          "latest_reading",
+          "latest_prediction",
+          "primary_recommendation"
+        ],
+        "title": "MachineSummary",
+        "type": "object"
+      },
+      "ModeCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "label",
+          "count"
+        ],
+        "title": "ModeCount",
+        "type": "object"
+      },
+      "ModeProbabilities": {
+        "description": "Unconditional P(mode m fails | reading) for the four modelled modes.",
+        "properties": {
+          "HDF": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Hdf",
+            "type": "number"
+          },
+          "OSF": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Osf",
+            "type": "number"
+          },
+          "PWF": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Pwf",
+            "type": "number"
+          },
+          "TWF": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Twf",
+            "type": "number"
+          }
+        },
+        "required": [
+          "TWF",
+          "HDF",
+          "PWF",
+          "OSF"
+        ],
+        "title": "ModeProbabilities",
+        "type": "object"
+      },
+      "ModeScores": {
+        "properties": {
+          "brier": {
+            "title": "Brier",
+            "type": "number"
+          },
+          "pr_auc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Auc"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "support": {
+            "title": "Support",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "support",
+          "pr_auc",
+          "recall",
+          "precision",
+          "brier"
+        ],
+        "title": "ModeScores",
+        "type": "object"
+      },
+      "ModeTestReport": {
+        "properties": {
+          "per_mode": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModeScores"
+            },
+            "title": "Per Mode",
+            "type": "object"
+          },
+          "threshold": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "top_mode_accuracy": {
+            "$ref": "#/components/schemas/TopModeAccuracy"
+          }
+        },
+        "required": [
+          "threshold",
+          "per_mode",
+          "top_mode_accuracy"
+        ],
+        "title": "ModeTestReport",
+        "type": "object"
+      },
+      "ModelCandidate": {
+        "properties": {
+          "algorithm": {
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "cv": {
+            "$ref": "#/components/schemas/Scores"
+          },
+          "feature_set": {
+            "title": "Feature Set",
+            "type": "string"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pr_curve": {
+            "$ref": "#/components/schemas/PrecisionRecallCurve"
+          },
+          "test": {
+            "$ref": "#/components/schemas/TestScores"
+          }
+        },
+        "required": [
+          "name",
+          "algorithm",
+          "feature_set",
+          "features",
+          "cv",
+          "test",
+          "pr_curve"
+        ],
+        "title": "ModelCandidate",
+        "type": "object"
+      },
+      "ModelsReport": {
+        "description": "GET /models.",
+        "properties": {
+          "active_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActiveModel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null without a model"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "dataset": {
+            "$ref": "#/components/schemas/DatasetSplit"
+          },
+          "dummy": {
+            "$ref": "#/components/schemas/DummyReport"
+          },
+          "input_ranges": {
+            "$ref": "#/components/schemas/InputRanges"
+          },
+          "modes": {
+            "$ref": "#/components/schemas/ModesReport"
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/ThresholdReport"
+          },
+          "winner": {
+            "$ref": "#/components/schemas/Winner"
+          }
+        },
+        "required": [
+          "active_model",
+          "dataset",
+          "candidates",
+          "dummy",
+          "winner",
+          "threshold",
+          "modes",
+          "input_ranges"
+        ],
+        "title": "ModelsReport",
+        "type": "object"
+      },
+      "ModesReport": {
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "test": {
+            "$ref": "#/components/schemas/ModeTestReport"
+          }
+        },
+        "required": [
+          "labels",
+          "test"
+        ],
+        "title": "ModesReport",
+        "type": "object"
+      },
+      "PowerIsoline": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/IsolinePoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "power_w": {
+            "title": "Power W",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "power_w",
+          "points"
+        ],
+        "title": "PowerIsoline",
+        "type": "object"
+      },
+      "PrecisionRecallCurve": {
+        "properties": {
+          "precision": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Precision",
+            "type": "array"
+          },
+          "recall": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Recall",
+            "type": "array"
+          }
+        },
+        "required": [
+          "precision",
+          "recall"
+        ],
+        "title": "PrecisionRecallCurve",
+        "type": "object"
+      },
+      "PredictionBrief": {
+        "description": "The latest prediction of a machine (fleet overview).",
+        "properties": {
+          "failure_probability": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Failure Probability",
+            "type": "number"
+          },
+          "is_failure_predicted": {
+            "title": "Is Failure Predicted",
+            "type": "boolean"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ts",
+          "failure_probability",
+          "is_failure_predicted"
+        ],
+        "title": "PredictionBrief",
+        "type": "object"
+      },
+      "Priority": {
+        "enum": [
+          "P1",
+          "P2",
+          "P3",
+          "P4"
+        ],
+        "title": "Priority",
+        "type": "string"
+      },
+      "PriorityCounts": {
+        "properties": {
+          "P1": {
+            "title": "P1",
+            "type": "integer"
+          },
+          "P2": {
+            "title": "P2",
+            "type": "integer"
+          },
+          "P3": {
+            "title": "P3",
+            "type": "integer"
+          },
+          "P4": {
+            "title": "P4",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "P1",
+          "P2",
+          "P3",
+          "P4"
+        ],
+        "title": "PriorityCounts",
+        "type": "object"
+      },
+      "QualityVariant": {
+        "enum": [
+          "L",
+          "M",
+          "H"
+        ],
+        "title": "QualityVariant",
+        "type": "string"
+      },
+      "ReadingIn": {
+        "description": "Body of POST /machines/{id}/readings.\n\n`quality_variant` is taken from the machine and `ts` is set by the server.",
+        "properties": {
+          "air_temp_k": {
+            "description": "K",
+            "maximum": 330.0,
+            "minimum": 270.0,
+            "title": "Air Temp K",
+            "type": "number"
+          },
+          "process_temp_k": {
+            "description": "K",
+            "maximum": 340.0,
+            "minimum": 280.0,
+            "title": "Process Temp K",
+            "type": "number"
+          },
+          "rotational_speed_rpm": {
+            "description": "rpm",
+            "maximum": 5000.0,
+            "minimum": 500.0,
+            "title": "Rotational Speed Rpm",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReadingSource",
+            "default": "simulator"
+          },
+          "tool_wear_min": {
+            "description": "min",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Tool Wear Min",
+            "type": "integer"
+          },
+          "torque_nm": {
+            "description": "Nm",
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Torque Nm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "air_temp_k",
+          "process_temp_k",
+          "rotational_speed_rpm",
+          "torque_nm",
+          "tool_wear_min"
+        ],
+        "title": "ReadingIn",
+        "type": "object"
+      },
+      "ReadingSource": {
+        "enum": [
+          "simulator",
+          "manual",
+          "import"
+        ],
+        "title": "ReadingSource",
+        "type": "string"
+      },
+      "RecommendationBrief": {
+        "description": "The primary open recommendation of a machine (fleet overview).",
+        "properties": {
+          "action_code": {
+            "title": "Action Code",
+            "type": "string"
+          },
+          "action_name": {
+            "title": "Action Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          }
+        },
+        "required": [
+          "id",
+          "action_code",
+          "action_name",
+          "priority"
+        ],
+        "title": "RecommendationBrief",
+        "type": "object"
+      },
+      "RecommendationOut": {
+        "description": "A stored recommendation (GET /recommendations, dispatcher).",
+        "properties": {
+          "action_code": {
+            "title": "Action Code",
+            "type": "string"
+          },
+          "action_cost_eur": {
+            "title": "Action Cost Eur",
+            "type": "number"
+          },
+          "action_name": {
+            "title": "Action Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "title": "Deadline At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "factors": {
+            "$ref": "#/components/schemas/Factors"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_primary": {
+            "description": "the engine's choice; the others are alternatives for the same prediction with the same risk_eur",
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "machine_code": {
+            "title": "Machine Code",
+            "type": "string"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "integer"
+          },
+          "net_benefit_eur": {
+            "title": "Net Benefit Eur",
+            "type": "number"
+          },
+          "prediction_id": {
+            "title": "Prediction Id",
+            "type": "integer"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "risk_eur": {
+            "title": "Risk Eur",
+            "type": "number"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecommendationStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prediction_id",
+          "machine_id",
+          "machine_code",
+          "action_code",
+          "action_name",
+          "is_primary",
+          "priority",
+          "status",
+          "risk_eur",
+          "action_cost_eur",
+          "net_benefit_eur",
+          "deadline_at",
+          "rationale",
+          "factors",
+          "decided_at",
+          "decision_note",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RecommendationOut",
+        "type": "object"
+      },
+      "RecommendationStatus": {
+        "enum": [
+          "proposed",
+          "accepted",
+          "rejected",
+          "expired",
+          "done"
+        ],
+        "title": "RecommendationStatus",
+        "type": "string"
+      },
+      "RejectRecommendation": {
+        "description": "Body of POST /recommendations/{id}/reject: the rationale is required.",
+        "properties": {
+          "note": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "RejectRecommendation",
+        "type": "object"
+      },
+      "Scores": {
+        "properties": {
+          "accuracy": {
+            "title": "Accuracy",
+            "type": "number"
+          },
+          "balanced_accuracy": {
+            "title": "Balanced Accuracy",
+            "type": "number"
+          },
+          "brier": {
+            "title": "Brier",
+            "type": "number"
+          },
+          "confusion": {
+            "$ref": "#/components/schemas/Confusion"
+          },
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "pr_auc": {
+            "title": "Pr Auc",
+            "type": "number"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "roc_auc": {
+            "title": "Roc Auc",
+            "type": "number"
+          },
+          "threshold": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "threshold",
+          "accuracy",
+          "balanced_accuracy",
+          "precision",
+          "recall",
+          "f1",
+          "pr_auc",
+          "roc_auc",
+          "brier",
+          "confusion"
+        ],
+        "title": "Scores",
+        "type": "object"
+      },
+      "SimScenario": {
+        "enum": [
+          "normal",
+          "overheat",
+          "overload",
+          "power",
+          "wear"
+        ],
+        "title": "SimScenario",
+        "type": "string"
+      },
+      "SpeedTorque": {
+        "properties": {
+          "failures_included": {
+            "title": "Failures Included",
+            "type": "integer"
+          },
+          "isolines": {
+            "items": {
+              "$ref": "#/components/schemas/PowerIsoline"
+            },
+            "title": "Isolines",
+            "type": "array"
+          },
+          "non_failures_sampled": {
+            "title": "Non Failures Sampled",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "x": {
+            "title": "X",
+            "type": "string"
+          },
+          "y": {
+            "title": "Y",
+            "type": "string"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "total_rows",
+          "failures_included",
+          "non_failures_sampled",
+          "points",
+          "isolines"
+        ],
+        "title": "SpeedTorque",
+        "type": "object"
+      },
+      "StatusCounts": {
+        "properties": {
+          "attention": {
+            "title": "Attention",
+            "type": "integer"
+          },
+          "critical": {
+            "title": "Critical",
+            "type": "integer"
+          },
+          "maintenance": {
+            "title": "Maintenance",
+            "type": "integer"
+          },
+          "offline": {
+            "title": "Offline",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "integer"
+          },
+          "warning": {
+            "title": "Warning",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "attention",
+          "warning",
+          "critical",
+          "maintenance",
+          "offline"
+        ],
+        "title": "StatusCounts",
+        "type": "object"
+      },
+      "TechnicianOut": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "specialization": {
+            "title": "Specialization",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "specialization",
+          "email",
+          "active"
+        ],
+        "title": "TechnicianOut",
+        "type": "object"
+      },
+      "TestScores": {
+        "properties": {
+          "accuracy": {
+            "title": "Accuracy",
+            "type": "number"
+          },
+          "balanced_accuracy": {
+            "title": "Balanced Accuracy",
+            "type": "number"
+          },
+          "brier": {
+            "title": "Brier",
+            "type": "number"
+          },
+          "confusion": {
+            "$ref": "#/components/schemas/Confusion"
+          },
+          "f1": {
+            "title": "F1",
+            "type": "number"
+          },
+          "pr_auc": {
+            "title": "Pr Auc",
+            "type": "number"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          },
+          "recall_per_mode": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "share of rows with the mode that were predicted positive; keys twf, hdf, pwf, osf, no_mode",
+            "title": "Recall Per Mode",
+            "type": "object"
+          },
+          "roc_auc": {
+            "title": "Roc Auc",
+            "type": "number"
+          },
+          "threshold": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "threshold",
+          "accuracy",
+          "balanced_accuracy",
+          "precision",
+          "recall",
+          "f1",
+          "pr_auc",
+          "roc_auc",
+          "brier",
+          "confusion",
+          "recall_per_mode"
+        ],
+        "title": "TestScores",
+        "type": "object"
+      },
+      "ThresholdCostPoint": {
+        "properties": {
+          "cost_eur": {
+            "description": "FN * c_fn_eur + FP * c_fp_eur",
+            "title": "Cost Eur",
+            "type": "number"
+          },
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "threshold": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "threshold",
+          "cost_eur",
+          "fn",
+          "fp"
+        ],
+        "title": "ThresholdCostPoint",
+        "type": "object"
+      },
+      "ThresholdReport": {
+        "properties": {
+          "c_fn_eur": {
+            "title": "C Fn Eur",
+            "type": "number"
+          },
+          "c_fp_eur": {
+            "title": "C Fp Eur",
+            "type": "number"
+          },
+          "calibration": {
+            "title": "Calibration",
+            "type": "string"
+          },
+          "curve": {
+            "description": "expected cost per threshold (the cost-vs-threshold chart)",
+            "items": {
+              "$ref": "#/components/schemas/ThresholdCostPoint"
+            },
+            "title": "Curve",
+            "type": "array"
+          },
+          "expected_cost_eur": {
+            "$ref": "#/components/schemas/ExpectedCost",
+            "description": "expected cost on the data of `selected_on`"
+          },
+          "pr_curve": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrecisionRecallCurve"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PR curve of the winner (the same as its entry in candidates)"
+          },
+          "selected_on": {
+            "description": "data and rule the threshold was chosen on",
+            "title": "Selected On",
+            "type": "string"
+          },
+          "test": {
+            "$ref": "#/components/schemas/TestScores"
+          },
+          "theoretical": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Theoretical",
+            "type": "number"
+          },
+          "value": {
+            "description": "the deployed, cost-based threshold",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "theoretical",
+          "calibration",
+          "c_fn_eur",
+          "c_fp_eur",
+          "selected_on",
+          "expected_cost_eur",
+          "curve",
+          "test"
+        ],
+        "title": "ThresholdReport",
+        "type": "object"
+      },
+      "TopFactor": {
+        "description": "One feature contribution to the failure probability (SHAP, SPEC §4.6).",
+        "properties": {
+          "contribution": {
+            "title": "Contribution",
+            "type": "number"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "feature",
+          "value",
+          "contribution"
+        ],
+        "title": "TopFactor",
+        "type": "object"
+      },
+      "TopModeAccuracy": {
+        "properties": {
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accuracy",
+          "rows"
+        ],
+        "title": "TopModeAccuracy",
+        "type": "object"
+      },
+      "UpdateMachine": {
+        "description": "Body of PATCH /machines/{id} (demo control). At least one field.",
+        "properties": {
+          "criticality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Criticality"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quality_variant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityVariant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sim_scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimScenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "UpdateMachine",
+        "type": "object"
+      },
+      "UpdateWorkOrder": {
+        "description": "Body of PATCH /work-orders/{id}. At least one field; null clears a field.",
+        "properties": {
+          "planned_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned For"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateWorkOrderStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Id"
+          }
+        },
+        "title": "UpdateWorkOrder",
+        "type": "object"
+      },
+      "UpdateWorkOrderStatus": {
+        "description": "Statuses settable via PATCH; `done` only via POST .../complete.",
+        "enum": [
+          "new",
+          "planned",
+          "in_progress",
+          "cancelled"
+        ],
+        "title": "UpdateWorkOrderStatus",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WhatIfInput": {
+        "description": "Body of POST /predict (what-if). Stores nothing.",
+        "properties": {
+          "air_temp_k": {
+            "description": "K",
+            "maximum": 330.0,
+            "minimum": 270.0,
+            "title": "Air Temp K",
+            "type": "number"
+          },
+          "machine_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "machine context (criticality, downtime cost); without it criticality B and 150 EUR/h are used",
+            "title": "Machine Id"
+          },
+          "process_temp_k": {
+            "description": "K",
+            "maximum": 340.0,
+            "minimum": 280.0,
+            "title": "Process Temp K",
+            "type": "number"
+          },
+          "quality_variant": {
+            "$ref": "#/components/schemas/QualityVariant"
+          },
+          "rotational_speed_rpm": {
+            "description": "rpm",
+            "maximum": 5000.0,
+            "minimum": 500.0,
+            "title": "Rotational Speed Rpm",
+            "type": "integer"
+          },
+          "tool_wear_min": {
+            "description": "min",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Tool Wear Min",
+            "type": "integer"
+          },
+          "torque_nm": {
+            "description": "Nm",
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Torque Nm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "air_temp_k",
+          "process_temp_k",
+          "rotational_speed_rpm",
+          "torque_nm",
+          "tool_wear_min",
+          "quality_variant"
+        ],
+        "title": "WhatIfInput",
+        "type": "object"
+      },
+      "WhatIfPrediction": {
+        "description": "Response of POST /predict.",
+        "properties": {
+          "derived": {
+            "$ref": "#/components/schemas/Derived"
+          },
+          "failure_probability": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Failure Probability",
+            "type": "number"
+          },
+          "is_failure_predicted": {
+            "title": "Is Failure Predicted",
+            "type": "boolean"
+          },
+          "mode_probabilities": {
+            "$ref": "#/components/schemas/ModeProbabilities"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Priority"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "priority of the primary action"
+          },
+          "recommendations": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfRecommendation"
+            },
+            "title": "Recommendations",
+            "type": "array"
+          },
+          "threshold": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          },
+          "top_factors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TopFactor"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Factors"
+          }
+        },
+        "required": [
+          "model_version",
+          "failure_probability",
+          "threshold",
+          "is_failure_predicted",
+          "mode_probabilities",
+          "derived",
+          "top_factors",
+          "priority",
+          "recommendations"
+        ],
+        "title": "WhatIfPrediction",
+        "type": "object"
+      },
+      "WhatIfRecommendation": {
+        "description": "A recommendation as the engine returns it (also from /predict, not stored).",
+        "properties": {
+          "action_code": {
+            "title": "Action Code",
+            "type": "string"
+          },
+          "action_cost_eur": {
+            "title": "Action Cost Eur",
+            "type": "number"
+          },
+          "action_name": {
+            "title": "Action Name",
+            "type": "string"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "title": "Deadline At",
+            "type": "string"
+          },
+          "factors": {
+            "$ref": "#/components/schemas/Factors"
+          },
+          "is_primary": {
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "net_benefit_eur": {
+            "title": "Net Benefit Eur",
+            "type": "number"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "rationale": {
+            "description": "one-sentence explanation in English",
+            "title": "Rationale",
+            "type": "string"
+          },
+          "risk_eur": {
+            "title": "Risk Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action_code",
+          "action_name",
+          "is_primary",
+          "priority",
+          "risk_eur",
+          "action_cost_eur",
+          "net_benefit_eur",
+          "deadline_at",
+          "rationale",
+          "factors"
+        ],
+        "title": "WhatIfRecommendation",
+        "type": "object"
+      },
+      "Winner": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "selection_rule": {
+            "title": "Selection Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "selection_rule"
+        ],
+        "title": "Winner",
+        "type": "object"
+      },
+      "WorkOrderKind": {
+        "enum": [
+          "preventive",
+          "corrective",
+          "inspection",
+          "parameter_change"
+        ],
+        "title": "WorkOrderKind",
+        "type": "string"
+      },
+      "WorkOrderOut": {
+        "properties": {
+          "action_code": {
+            "title": "Action Code",
+            "type": "string"
+          },
+          "action_name": {
+            "title": "Action Name",
+            "type": "string"
+          },
+          "actual_cost_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Cost Eur"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkOrderKind"
+          },
+          "machine_code": {
+            "title": "Machine Code",
+            "type": "string"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "integer"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "planned_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned For"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "recommendation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Id"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkOrderStatus"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Id"
+          },
+          "technician_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Name"
+          }
+        },
+        "required": [
+          "id",
+          "machine_id",
+          "machine_code",
+          "recommendation_id",
+          "technician_id",
+          "technician_name",
+          "action_code",
+          "action_name",
+          "kind",
+          "priority",
+          "status",
+          "planned_for",
+          "started_at",
+          "completed_at",
+          "actual_cost_eur",
+          "notes",
+          "created_at"
+        ],
+        "title": "WorkOrderOut",
+        "type": "object"
+      },
+      "WorkOrderStatus": {
+        "enum": [
+          "new",
+          "planned",
+          "in_progress",
+          "done",
+          "cancelled"
+        ],
+        "title": "WorkOrderStatus",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "title": "CNC Servis API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/actions": {
+      "get": {
+        "description": "The action catalog (SPEC §5.2).",
+        "operationId": "list_actions_api_v1_actions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActionOut"
+                  },
+                  "title": "Response List Actions Api V1 Actions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "List Actions",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/analytics/dataset": {
+      "get": {
+        "description": "Dataset summary and the data of the 2 EDA charts (ml/reports/eda.json).",
+        "operationId": "dataset_analysis_api_v1_analytics_dataset_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetAnalysis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Dataset Analysis",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/fleet": {
+      "get": {
+        "operationId": "fleet_kpis_api_v1_analytics_fleet_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetKpis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Fleet Kpis",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/v1/machines": {
+      "get": {
+        "description": "Machines with the latest reading, prediction and primary recommendation.",
+        "operationId": "list_machines_api_v1_machines_get",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "page size",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MachineSummary"
+                  },
+                  "title": "Response List Machines Api V1 Machines Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "List Machines",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/machines/{id}": {
+      "get": {
+        "operationId": "get_machine_api_v1_machines__id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Get Machine",
+        "tags": [
+          "machines"
+        ]
+      },
+      "patch": {
+        "description": "Change criticality, quality variant or simulator scenario (demo control).",
+        "operationId": "patch_machine_api_v1_machines__id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMachine"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Patch Machine",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/machines/{id}/events": {
+      "post": {
+        "description": "Simulated failure (could): machine offline + corrective P1 work order.",
+        "operationId": "create_event_api_v1_machines__id__events_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineEventIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineEventOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Create Event",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/machines/{id}/predictions": {
+      "get": {
+        "description": "Probability history: the latest `limit` predictions, ts ascending.",
+        "operationId": "list_predictions_api_v1_machines__id__predictions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "only items with ts > since (exclusive), ISO 8601",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only items with ts > since (exclusive), ISO 8601",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "the latest `limit` items, returned sorted by ts ascending",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "description": "the latest `limit` items, returned sorted by ts ascending",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MachinePrediction"
+                  },
+                  "title": "Response List Predictions Api V1 Machines  Id  Predictions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "List Predictions",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/machines/{id}/readings": {
+      "get": {
+        "description": "Time series for charts: the latest `limit` readings, ts ascending.",
+        "operationId": "list_readings_api_v1_machines__id__readings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "only items with ts > since (exclusive), ISO 8601",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only items with ts > since (exclusive), ISO 8601",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "the latest `limit` items, returned sorted by ts ascending",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "description": "the latest `limit` items, returned sorted by ts ascending",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MachineReading"
+                  },
+                  "title": "Response List Readings Api V1 Machines  Id  Readings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "List Readings",
+        "tags": [
+          "machines"
+        ]
+      },
+      "post": {
+        "description": "Reading ingest: store the reading, predict, prescribe, store everything.",
+        "operationId": "ingest_reading_api_v1_machines__id__readings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No active model is loaded"
+          }
+        },
+        "summary": "Ingest Reading",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/models": {
+      "get": {
+        "description": "Active model, algorithm comparison and the what-if input ranges.",
+        "operationId": "get_models_api_v1_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Get Models",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/v1/predict": {
+      "post": {
+        "description": "What-if: stateless prediction and recommendations. Stores nothing.",
+        "operationId": "predict_api_v1_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfPrediction"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No active model is loaded"
+          }
+        },
+        "summary": "Predict",
+        "tags": [
+          "predict"
+        ]
+      }
+    },
+    "/api/v1/recommendations": {
+      "get": {
+        "description": "Newest first. Alternatives are separate items with is_primary = false.",
+        "operationId": "list_recommendations_api_v1_recommendations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RecommendationStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "priority",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Priority"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            }
+          },
+          {
+            "in": "query",
+            "name": "machine_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Machine Id"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "page size",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecommendationOut"
+                  },
+                  "title": "Response List Recommendations Api V1 Recommendations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "List Recommendations",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/v1/recommendations/{id}/accept": {
+      "post": {
+        "description": "Create a work order; the recommendation moves to `accepted`.",
+        "operationId": "accept_recommendation_api_v1_recommendations__id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptRecommendation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Accept Recommendation",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/v1/recommendations/{id}/reject": {
+      "post": {
+        "description": "Reject with a required rationale; the recommendation moves to `rejected`.",
+        "operationId": "reject_recommendation_api_v1_recommendations__id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRecommendation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Reject Recommendation",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/v1/technicians": {
+      "get": {
+        "operationId": "list_technicians_api_v1_technicians_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TechnicianOut"
+                  },
+                  "title": "Response List Technicians Api V1 Technicians Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "List Technicians",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/work-orders": {
+      "get": {
+        "operationId": "list_work_orders_api_v1_work_orders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "machine_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Machine Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WorkOrderStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "page size",
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkOrderOut"
+                  },
+                  "title": "Response List Work Orders Api V1 Work Orders Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "List Work Orders",
+        "tags": [
+          "work-orders"
+        ]
+      },
+      "post": {
+        "description": "Manual work order without a recommendation.",
+        "operationId": "create_work_order_api_v1_work_orders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Create Work Order",
+        "tags": [
+          "work-orders"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}": {
+      "patch": {
+        "description": "Change status, technician or date. `done` only via .../complete.",
+        "operationId": "patch_work_order_api_v1_work_orders__id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Patch Work Order",
+        "tags": [
+          "work-orders"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/complete": {
+      "post": {
+        "description": "Work order `done`, recommendation `done`, machine back to `normal`;\nTOOL_REPLACE also increments the machine's tool_change_seq.",
+        "operationId": "complete_work_order_api_v1_work_orders__id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteWorkOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Contract only, implemented in a later task"
+          }
+        },
+        "summary": "Complete Work Order",
+        "tags": [
+          "work-orders"
+        ]
+      }
+    }
+  }
+}
