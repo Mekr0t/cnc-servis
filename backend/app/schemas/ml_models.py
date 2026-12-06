@@ -67,14 +67,44 @@ class Winner(BaseModel):
     selection_rule: str
 
 
+class DummyReport(BaseModel):
+    """DummyClassifier (always "no failure"): the baseline of every metric."""
+
+    cv: Scores
+    test: TestScores
+
+
+class ThresholdCostPoint(BaseModel):
+    threshold: Probability
+    cost_eur: float = Field(description="FN * c_fn_eur + FP * c_fp_eur")
+    fn: int
+    fp: int
+
+
+class ExpectedCost(BaseModel):
+    at_threshold: float
+    at_0_5: float
+    never_alarm: float
+
+
 class ThresholdReport(BaseModel):
     value: Probability = Field(description="the deployed, cost-based threshold")
     theoretical: Probability
     calibration: str
     c_fn_eur: float
     c_fp_eur: float
+    selected_on: str = Field(description="data and rule the threshold was chosen on")
+    expected_cost_eur: ExpectedCost = Field(
+        description="expected cost on the data of `selected_on`"
+    )
+    curve: list[ThresholdCostPoint] = Field(
+        description="expected cost per threshold (the cost-vs-threshold chart)"
+    )
     test: TestScores
-    pr_curve: PrecisionRecallCurve | None = Field(description="PR curve of the winner")
+    pr_curve: PrecisionRecallCurve | None = Field(
+        default=None,
+        description="PR curve of the winner (the same as its entry in candidates)",
+    )
 
 
 class ModeScores(BaseModel):
@@ -126,7 +156,7 @@ class ModelsReport(BaseModel):
     active_model: ActiveModel | None = Field(description="null without a model")
     dataset: DatasetSplit
     candidates: list[ModelCandidate]
-    dummy: TestScores = Field(description="DummyClassifier on the test set")
+    dummy: DummyReport
     winner: Winner
     threshold: ThresholdReport
     modes: ModesReport
