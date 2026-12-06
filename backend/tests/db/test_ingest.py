@@ -7,8 +7,10 @@ The real model is tested in test_real_model.py.
 
 from __future__ import annotations
 
+import statistics
+import time
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -16,12 +18,16 @@ import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import StratifiedKFold
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.api.v1.common import get_model_runtime
 from app.main import app
-from app.ml.features import FEATURES
+from app.ml.explain import Explainer, build_explainer
+from app.ml.features import FEATURES, build_features
 from app.ml.inference import MODE_LABELS
 from app.ml.registry import ModelBundle
 from app.models import Machine, MlModel, Prediction, Recommendation, SensorReading
@@ -348,3 +354,184 @@ def test_series_return_the_latest_items_ascending(
 def test_series_of_an_unknown_machine_are_404(client: TestClient) -> None:
     assert client.get("/api/v1/machines/999999/readings").status_code == 404
     assert client.get("/api/v1/machines/999999/predictions").status_code == 404
+
+
+# --- top_factors (SPEC §4.6, AI-09) ---
+
+
+def _forest_data(n: int = 6000) -> tuple[pd.DataFrame, pd.Series]:
+    rng = np.random.default_rng(1)
+    raw = pd.DataFrame(
+        {
+            "quality_variant": rng.choice(["L", "M", "H"], n),
+            "air_temp_k": rng.normal(300, 2, n),
+            "process_temp_k": rng.normal(310, 1.5, n),
+            "rotational_speed_rpm": rng.normal(1500, 180, n),
+            "torque_nm": rng.normal(40, 10, n),
+            "tool_wear_min": rng.integers(0, 250, n),
+        }
+    )
+    x = build_features(raw)
+    y = (x["delta_t_k"] < 8.7) | (x["power_w"] > 9000) | (x["strain_min_nm"] > 11000)
+    return x[FEATURES], y.astype(int)
+
+
+def _real_runtime(n_estimators: int, max_depth: int) -> ModelRuntime:
+    """A runtime with a real calibrated forest and the explainer built as at load."""
+    x, y = _forest_data()
+    model = CalibratedClassifierCV(
+        RandomForestClassifier(
+            n_estimators=n_estimators, max_depth=max_depth, random_state=42, n_jobs=1
+        ),
+        method="isotonic",
+        cv=StratifiedKFold(3, shuffle=True, random_state=42),
+    ).fit(x, y)
+    bundle = replace(
+        _bundle(FakeBinary(), FakeModes()),
+        binary=model,
+        threshold=0.5,
+        explainer=build_explainer(model, FEATURES),
+    )
+    return ModelRuntime(bundle, Path("/fake"))
+
+
+@pytest.fixture(scope="module")
+def forest_runtime() -> ModelRuntime:
+    return _real_runtime(30, 6)
+
+
+@pytest.fixture
+def real_forest(
+    client: TestClient, forest_runtime: ModelRuntime
+) -> Iterator[ModelRuntime]:
+    app.dependency_overrides[get_model_runtime] = lambda: forest_runtime
+    yield forest_runtime
+    app.dependency_overrides.pop(get_model_runtime, None)
+
+
+CALM = {
+    "air_temp_k": 300.0,
+    "process_temp_k": 310.0,
+    "rotational_speed_rpm": 1540,
+    "torque_nm": 40.0,
+    "tool_wear_min": 50,
+}
+
+
+def _check_factors(factors: list[dict[str, Any]], inputs: dict[str, Any]) -> None:
+    assert 1 <= len(factors) <= 3
+    contributions = [f["contribution"] for f in factors]
+    assert all(c > 0 for c in contributions)
+    assert contributions == sorted(contributions, reverse=True)
+    for f in factors:
+        assert f["feature"] in FEATURES
+        if f["feature"] in inputs:
+            assert f["value"] == pytest.approx(inputs[f["feature"]])
+
+
+def test_predict_fills_top_factors_above_the_threshold(
+    client: TestClient, real_forest: ModelRuntime, machine: Machine
+) -> None:
+    r = client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
+
+    body = r.json()
+    assert body["failure_probability"] >= body["threshold"]
+    _check_factors(body["top_factors"], OVERHEAT)
+    by_name = {f["feature"]: f["value"] for f in body["top_factors"]}
+    if "delta_t_k" in by_name:
+        assert by_name["delta_t_k"] == pytest.approx(body["derived"]["delta_t_k"])
+
+
+def test_predict_has_no_top_factors_below_the_threshold(
+    client: TestClient, real_forest: ModelRuntime, machine: Machine
+) -> None:
+    r = client.post("/api/v1/predict", json={**CALM, "quality_variant": "M"})
+
+    body = r.json()
+    assert body["failure_probability"] < body["threshold"]
+    assert body["top_factors"] is None
+
+
+def test_predict_without_positive_factors_returns_null(
+    client: TestClient, forest_runtime: ModelRuntime, machine: Machine
+) -> None:
+    # An explainer without SHAP or importances gives all-zero contributions.
+    runtime = ModelRuntime(
+        replace(forest_runtime.bundle, explainer=Explainer(FEATURES)), Path("/fake")
+    )
+    app.dependency_overrides[get_model_runtime] = lambda: runtime
+    try:
+        r = client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
+    finally:
+        app.dependency_overrides.pop(get_model_runtime, None)
+
+    body = r.json()
+    assert body["failure_probability"] >= body["threshold"]
+    assert body["top_factors"] is None
+
+
+def test_ingest_stores_top_factors_above_the_threshold_only(
+    db: Session, client: TestClient, real_forest: ModelRuntime, machine: Machine
+) -> None:
+    hot = _ingest(client, machine.id)["prediction"]
+    calm = _ingest(client, machine.id, **CALM)["prediction"]
+
+    _check_factors(hot["top_factors"], OVERHEAT)
+    assert calm["top_factors"] is None
+    db.expire_all()
+    stored = {p.id: p.top_factors for p in db.scalars(select(Prediction))}
+    assert stored[hot["id"]] == hot["top_factors"]
+    assert stored[calm["id"]] is None
+
+    listed = client.get(f"/api/v1/machines/{machine.id}/predictions").json()
+    assert [p["top_factors"] for p in listed] == [hot["top_factors"], None]
+
+
+def test_fake_bundle_without_explainer_has_no_top_factors(
+    client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    r = client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
+
+    assert r.json()["is_failure_predicted"] is True
+    assert r.json()["top_factors"] is None
+
+
+def test_the_explainer_is_not_rebuilt_per_request(
+    client: TestClient,
+    real_forest: ModelRuntime,
+    machine: Machine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.ml.explain as explain
+
+    assert real_forest.bundle is not None
+    explainer = real_forest.bundle.explainer
+    built: list[int] = []
+    monkeypatch.setattr(explain, "build_explainer", lambda *a, **k: built.append(1))
+    for _ in range(2):
+        client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
+        _ingest(client, machine.id)
+
+    assert built == []
+    assert real_forest.bundle.explainer is explainer
+
+
+def test_predict_with_top_factors_takes_less_than_500_ms(
+    client: TestClient, machine: Machine
+) -> None:
+    runtime = _real_runtime(150, 12)  # about the size of the exported forest
+    app.dependency_overrides[get_model_runtime] = lambda: runtime
+    try:
+        body = {**OVERHEAT, "quality_variant": "M"}
+        assert client.post("/api/v1/predict", json=body).json()["top_factors"]
+        times = []
+        for _ in range(7):
+            start = time.perf_counter()
+            r = client.post("/api/v1/predict", json=body)
+            times.append(time.perf_counter() - start)
+            assert r.json()["top_factors"]
+    finally:
+        app.dependency_overrides.pop(get_model_runtime, None)
+    median = statistics.median(times)
+    print(f"/predict with top_factors: median {median * 1000:.0f} ms")
+    assert median < 0.5, times
