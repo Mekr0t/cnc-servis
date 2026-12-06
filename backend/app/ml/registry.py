@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,7 @@ def _require(meta: dict[str, Any], path: str) -> Any:
 def validate_metadata(meta: dict[str, Any]) -> None:
     for key in (
         "version",
+        "trained_at",
         "sklearn_version",
         "binary.features",
         "binary.threshold",
@@ -61,6 +63,17 @@ def validate_metadata(meta: dict[str, Any]) -> None:
         "modes.features",
     ):
         _require(meta, key)
+    trained_at = meta["trained_at"]
+    if not isinstance(trained_at, str):
+        raise ValueError(
+            f"metadata.json: trained_at must be an ISO 8601 string, got {trained_at!r}"
+        )
+    try:
+        datetime.fromisoformat(trained_at)
+    except ValueError:
+        raise ValueError(
+            f"metadata.json: trained_at must be an ISO 8601 string, got {trained_at!r}"
+        ) from None
     threshold = meta["binary"]["threshold"]
     if (
         isinstance(threshold, bool)

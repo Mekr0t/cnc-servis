@@ -39,7 +39,7 @@ Build a new information system for a service company that maintains a fleet of C
 Weaknesses (we admit them openly in the documentation, which looks better than hiding them):
 
 - **The data is synthetic and the HDF/PWF/OSF failures arise from deterministic rules.** We verified that the rules from the dataset documentation reproduce these labels 100 %. That is why the scores are high and must be interpreted carefully.
-- **Tool wear (TWF) and random failures (RNF) are random**, and the model hardly sees them (a quick check caught 3 of 46 TWF). That is why we handle TWF with a domain tool-life rule (a hybrid of ML + rules, see ADR 0003).
+- **Tool wear (TWF) and random failures (RNF) are random**, and the model hardly sees them (a pre-training quick check caught 3 of 46 TWF; final: TWF recall 0.1 on the test set, see `ml/reports/metrics.json`). That is why we handle TWF with a domain tool-life rule (a hybrid of ML + rules, see ADR 0003).
 - The dataset has no machine ID or timestamps. We therefore simulate the machine fleet with a generator that uses the same rules as the dataset author. This limitation becomes added value (the digital twin).
 - The inconsistencies we found (9 failures without a type, 18 records with RNF = 1 without a failure, count mismatches with the documentation) are described in [`data/README.md`](../data/README.md) and serve as real material for "clean the data".
 
