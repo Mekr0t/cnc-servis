@@ -47,6 +47,7 @@ docker compose exec api pytest                         # backend tests (own DB <
 docker compose exec api ruff check . && docker compose exec api ruff format --check .
 docker compose exec api alembic revision --autogenerate -m "description"   # new migration
 docker compose --profile train run --rm trainer        # retrain the model → ml/artifacts/current/
+docker compose cp scripts/smoke_test.py api:/tmp/smoke_test.py && docker compose exec api python /tmp/smoke_test.py   # end-to-end demo check through the API
 docker compose down -v                                 # delete the DB too (clean start)
 ```
 
@@ -63,7 +64,7 @@ backend/alembic/, backend/tests/
 frontend/src/ pages/, components/, api/ (client + generated schema.d.ts), twin/ (3D twin), lib/
 ml/ src/ (clean, eda, train, evaluate), notebooks/, artifacts/current/, reports/
 data/raw/ai4i2020.csv (do not edit)   docs/ PLAN, SPEC, BACKLOG, adr/, report/
-infra/azure/ (deploy.sh, README.md)   AGENTS.md (pointer to this file)
+infra/azure/ (deploy.sh, README.md)   scripts/smoke_test.py (end-to-end check)   AGENTS.md (pointer to this file)
 ```
 
 ## Conventions

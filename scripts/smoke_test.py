@@ -6,9 +6,10 @@ completed work order brings the machine back to ``ok``. It also posts one
 reading of a clear heat-dissipation failure, like a gateway would.
 
 Standard library only, so it runs inside the api container and needs nothing
-on the host but Docker:
+on the host but Docker (the same in bash and PowerShell):
 
-    docker compose exec -T api python - < scripts/smoke_test.py
+    docker compose cp scripts/smoke_test.py api:/tmp/smoke_test.py
+    docker compose exec api python /tmp/smoke_test.py
 
 or against any deployment (Azure included):
 

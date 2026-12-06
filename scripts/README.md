@@ -29,3 +29,26 @@ python scripts/create_issues.py                              # creates only new 
 The script does not modify existing issues. Make changes to them directly on GitHub.
 
 **Board tip:** in the GitHub Project set *Group by: Milestone* (sprints) and a filter such as `label:role:ai-expert` to see each role's view.
+
+## `smoke_test.py`: end-to-end check of a running stack
+
+Walks the demo through the REST API only:
+1. The model is loaded and the seed is present.
+2. The simulator sends readings.
+3. A gateway reading of a clear failure gets an explained recommendation, which the test then rejects.
+4. `POST /predict` answers.
+5. The `overheat` scenario on CNC-03 produces a recommendation; the test accepts it with a technician and completes the work order.
+6. CNC-03 is `ok` again.
+
+It uses the standard library only, so it runs in the api container; the host needs nothing but Docker. Exit code 0 means every check passed.
+
+```bash
+docker compose up -d --build --wait
+docker compose cp scripts/smoke_test.py api:/tmp/smoke_test.py
+docker compose exec api python /tmp/smoke_test.py            # --no-simulator, --timeout 180
+python scripts/smoke_test.py --api https://<host>/api/v1      # any deployment, e.g. Azure
+```
+
+It changes the demo data (one scenario, one recommendation, one work order).
+
+The CI job `e2e` runs it after a clean checkout, `cp .env.example .env` and `docker compose up --build`. That is the hand-in check.
