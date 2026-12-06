@@ -79,7 +79,7 @@ Two differences between the file and the description on the UCI page deserve a n
 
 ## 2.3 Derived features
 
-Besides the six raw inputs (the quality variant coded L = 0, M = 1, H = 2, and the five measurements), the model receives three derived features. They encode what a maintenance engineer would compute from the readings. They are defined in one place, `backend/app/ml/features.py`, which both the training script and the API call, so the two cannot compute them differently.
+Table 2.4 defines the derived features. Besides the six raw inputs (the quality variant coded L = 0, M = 1, H = 2, and the five measurements), the model receives three derived features. They encode what a maintenance engineer would compute from the readings. They are defined in one place, `backend/app/ml/features.py`, which both the training script and the API call, so the two cannot compute them differently.
 
 | Feature | Formula | Unit | Why |
 |---|---|---|---|
@@ -107,7 +107,9 @@ Figure 2.1 shows the class distribution (left) and the number of records per fai
 
 The left panel shows the imbalance: 9,661 records without a failure and 339 with one (3.4 %). Several decisions follow from it: the model must be trained with class weights, evaluated with metrics that ignore the majority class (F1, PR-AUC), and use a decision threshold chosen by cost instead of 0.5.
 
-The right panel shows that the modes are unevenly represented. HDF (115), OSF (98) and PWF (95) have about a hundred examples each, TWF has 46 and RNF a single one after cleaning. Nine failures have no mode at all, and 24 rows carry more than one mode. The multi-label formulation of the mode model comes directly from this, and so does the caution about TWF: with 46 positives and, as we show next, little signal in the readings, it is the weakest class.
+The right panel shows that the modes are unevenly represented. HDF (115), OSF (98) and PWF (95) have about a hundred examples each, TWF has 46 and RNF a single one after cleaning. Nine failures have no mode at all, and 24 rows carry more than one mode. The multi-label formulation of the mode model comes directly from this. TWF, with only 46 positives, is the smallest of the modelled classes; Section 3.8 shows that it is also the hardest.
+
+The counts in the legends of Figures 2.2 and 2.3 differ from these totals because the legends count each failure record once: a record with several modes appears only under "Multiple modes" (24 records), so each single-mode entry is smaller than the mode's total in Figure 2.1.
 
 The failure rate also depends on the quality variant: 3.9 % for L, 2.8 % for M and 2.1 % for H. Variant L, the lowest quality, fails most often, which agrees with its lower overstrain limit. The variant is therefore kept as a feature.
 
@@ -133,9 +135,11 @@ Figure 2.3 turns to tool wear. It shows tool wear against torque, with the overs
 
 *Figure 2.3. Tool wear against torque, with the documented overstrain limits for the quality variants L, M and H (dotted, dashed and solid curve).*
 
-**OSF** failures appear in the upper-right corner, beyond the limit curves, where high wear and high torque occur together. The records with several modes at once (black points) are located in the same region. **TWF** failures occur only at high wear, around and above 200 min, but over a wide range of torque. This matches the dataset documentation, where a tool fails at a random wear within a window of 200 to 240 min: wear tells us that a failure is *possible*, but the exact moment is random, so no model can predict which worn tool will fail. This finding is the basis of the hybrid approach in Chapter [3](03-predictive.md): the model covers HDF, PWF and OSF, and a deterministic tool-life rule covers TWF.
+**OSF** failures appear in the upper-right corner, beyond the limit curves, where high wear and high torque occur together. The records with several modes at once (black points) are located in the same region. **TWF** failures occur only at high wear, around and above 200 min, but over a wide range of torque. The dataset documentation describes it as a tool failing at a random wear within a window of 200 to 240 min. Why this makes TWF unpredictable, and how the hybrid model-plus-rule design answers it, is explained in Section 3.8.
 
 ### What the analysis means for modelling
+
+Table 2.5 summarises the findings and the modelling decisions that follow from them.
 
 | Finding | Consequence |
 |---|---|
