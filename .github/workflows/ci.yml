@@ -26,6 +26,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+psycopg://cnc:cnc@localhost:5432/cnc_test
       MODEL_DIR: ${{ github.workspace }}/ml/artifacts/current
+      REPORTS_DIR: ${{ github.workspace }}/ml/reports
     steps:
       - uses: actions/checkout@v4
       # The job is activated only once the backend exists (skipped until ARCH-02)
