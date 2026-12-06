@@ -36,6 +36,8 @@ def test_models_report_matches_the_contract(client: TestClient) -> None:
     assert body["winner"]["name"]
     assert {c["name"] for c in body["candidates"]} >= {body["winner"]["name"]}
     assert 0 < body["threshold"]["value"] < 1
+    assert body["threshold"]["pr_curve"]["precision"]
+    assert body["dummy"]["test"]["accuracy"] > 0.9
     assert set(body["input_ranges"]["columns"]) == {
         "air_temp_k",
         "process_temp_k",

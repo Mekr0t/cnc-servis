@@ -36,6 +36,14 @@ def _read(reports_dir: Path, name: str) -> dict[str, Any]:
 
 def models_report(db: Session, reports_dir: Path) -> ModelsReport:
     metrics = _read(reports_dir, METRICS_FILE)
+    threshold = metrics.get("threshold")
+    if isinstance(threshold, dict) and "pr_curve" not in threshold:
+        # The deployed model's PR curve is the winner's candidate entry.
+        winner = (metrics.get("winner") or {}).get("name")
+        curves = {
+            c.get("name"): c.get("pr_curve") for c in metrics.get("candidates", [])
+        }
+        metrics["threshold"] = {**threshold, "pr_curve": curves.get(winner)}
     active = db.scalar(
         select(MlModel).where(MlModel.task == ModelTask.binary, MlModel.is_active)
     )
