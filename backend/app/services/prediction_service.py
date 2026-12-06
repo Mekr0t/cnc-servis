@@ -58,7 +58,8 @@ def run_models(
     predicted = p >= bundle.threshold
     factors = None
     if predicted and bundle.explainer is not None:  # SPEC §4.6: only above threshold
-        factors = top_factors(bundle.explainer, x[bundle.binary_features])[0]
+        # No positive contribution -> null, like below the threshold (UI empty state)
+        factors = top_factors(bundle.explainer, x[bundle.binary_features])[0] or None
     return ModelOutput(
         failure_probability=p,
         threshold=bundle.threshold,

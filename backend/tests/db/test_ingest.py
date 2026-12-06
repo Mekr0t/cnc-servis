@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.common import get_model_runtime
 from app.main import app
-from app.ml.explain import build_explainer
+from app.ml.explain import Explainer, build_explainer
 from app.ml.features import FEATURES, build_features
 from app.ml.inference import MODE_LABELS
 from app.ml.registry import ModelBundle
@@ -449,6 +449,24 @@ def test_predict_has_no_top_factors_below_the_threshold(
 
     body = r.json()
     assert body["failure_probability"] < body["threshold"]
+    assert body["top_factors"] is None
+
+
+def test_predict_without_positive_factors_returns_null(
+    client: TestClient, forest_runtime: ModelRuntime, machine: Machine
+) -> None:
+    # An explainer without SHAP or importances gives all-zero contributions.
+    runtime = ModelRuntime(
+        replace(forest_runtime.bundle, explainer=Explainer(FEATURES)), Path("/fake")
+    )
+    app.dependency_overrides[get_model_runtime] = lambda: runtime
+    try:
+        r = client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
+    finally:
+        app.dependency_overrides.pop(get_model_runtime, None)
+
+    body = r.json()
+    assert body["failure_probability"] >= body["threshold"]
     assert body["top_factors"] is None
 
 
