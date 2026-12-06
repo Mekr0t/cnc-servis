@@ -40,7 +40,7 @@ Production runs the same containers on Azure Container Apps + Azure PostgreSQL F
 ```bash
 cp .env.example .env                                   # once after cloning
 docker compose up --build                              # the whole demo: http://localhost:8080, Swagger :8000/docs
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build   # dev: db + api (reload) + simulator
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build   # dev: db + api (reload); --profile sim adds the simulator
 cd frontend && npm install && npm run dev              # FE dev server :5173 (proxy /api → :8000)
 npm run gen:api                                        # TS types from http://localhost:8000/openapi.json
 docker compose exec api pytest                         # backend tests

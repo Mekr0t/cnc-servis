@@ -5,8 +5,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from app.ml.inference import MODE_LABELS, mode_probabilities
 from sklearn.ensemble import RandomForestClassifier
+
+from app.ml.inference import MODE_LABELS, mode_probabilities
 
 
 def _data(n: int = 120) -> tuple[pd.DataFrame, np.ndarray]:

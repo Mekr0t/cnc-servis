@@ -1,0 +1,17 @@
+# Build context of the backend image is the repo root (backend/Dockerfile).
+# Only backend/ and ml/artifacts/current/ are copied; keep everything else out.
+.git
+.github
+.env
+.env.*
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.venv
+frontend
+data
+docs
+scripts
+ml/*
+!ml/artifacts

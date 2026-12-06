@@ -468,7 +468,7 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 
 ## 8. Docker and configuration *(owner: Samuel)*
 
-- `backend/Dockerfile`, multi-stage: `base` (python:3.12-slim + `requirements.txt` + `requirements-dev.txt` with pytest, ruff, httpx) → `api` (code, model artifacts, `entrypoint.sh`: `alembic upgrade head` → seed if the DB is empty → `exec "$@"`) → `trainer` (+ `requirements-ml.txt`: matplotlib, seaborn, jupyter). `xgboost` and `shap` belong in `requirements.txt` because the API needs them too (loading the XGB model, `top_factors`).
+- `backend/Dockerfile`, multi-stage: `base` (python:3.12-slim + `requirements.txt` + `requirements-dev.txt` with pytest, ruff) → `api` (code, model artifacts, `entrypoint.sh`: `alembic upgrade head` → seed if the DB is empty → `exec "$@"`, skipped with `RUN_MIGRATIONS=false`) → `trainer` (+ `requirements-ml.txt`: pyarrow, matplotlib). `httpx` (simulator runner) and `xgboost` (loading an XGB model) belong in `requirements.txt` because the api image needs them; `xgboost` is installed as `xgboost-cpu` (same `xgboost` module, no CUDA libraries). `shap` is added to `requirements.txt` with `top_factors` (§4.6).
 - **Model artifacts are baked into the api image** (`COPY ml/artifacts/current /models/current`), so the image runs unchanged both locally and on Azure. As a consequence the backend image build context is the **repo root** (`context: .`, `dockerfile: backend/Dockerfile`). `docker-compose.dev.yml` may keep a bind mount of `ml/artifacts/current` over `/models/current` so a freshly trained model is picked up without a rebuild.
 - `frontend/Dockerfile`: `node:lts-alpine` build → `nginx:alpine`. The nginx config is an envsubst template (`templates/default.conf.template` of the official nginx image): SPA fallback + proxy `/api/` → `${API_UPSTREAM}/api/`. The proxy target comes from `API_UPSTREAM` (default `http://api:8000`).
 - `docker-compose.yml` (demo) + `docker-compose.dev.yml` (API hot reload; the frontend runs natively via `npm run dev`).
@@ -486,6 +486,7 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
 | `SIM_FAILURES` | `false` | Simulated failures (could) |
 | `LOG_LEVEL` | `info` | |
+| `RUN_MIGRATIONS` | `true` | api image only: run `alembic upgrade head` + seed in `entrypoint.sh` before the command. The simulator sets `false` |
 
 Python libraries are pinned to exact versions (`==`) in `backend/requirements*.txt`, especially `scikit-learn`, `xgboost` and `numpy`, because loading the model depends on them.
 
