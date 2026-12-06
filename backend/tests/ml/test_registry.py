@@ -156,7 +156,15 @@ def test_invalid_json(exported: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["version", "sklearn_version", "binary", "binary.threshold", "modes.labels"]
+    "path",
+    [
+        "version",
+        "trained_at",
+        "sklearn_version",
+        "binary",
+        "binary.threshold",
+        "modes.labels",
+    ],
 )
 def test_missing_key(exported: Path, path: str) -> None:
     def drop(meta: dict[str, Any]) -> None:
@@ -168,6 +176,13 @@ def test_missing_key(exported: Path, path: str) -> None:
 
     _edit(exported, drop)
     with pytest.raises(ValueError, match="missing required key"):
+        load_model_bundle(exported)
+
+
+@pytest.mark.parametrize("value", [123, None, "yesterday", "2026-13-45T00:00:00Z"])
+def test_bad_trained_at(exported: Path, value: Any) -> None:
+    _edit(exported, lambda m: m.__setitem__("trained_at", value))
+    with pytest.raises(ValueError, match="trained_at"):
         load_model_bundle(exported)
 
 
