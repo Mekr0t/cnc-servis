@@ -29,6 +29,10 @@ class MachineSummary(ApiModel):
     quality_variant: QualityVariant
     status: MachineStatus
     sim_scenario: SimScenario
+    tool_change_seq: int = Field(
+        description="incremented by a completed TOOL_REPLACE; the simulator resets "
+        "the tool wear when it grows (SPEC §6)"
+    )
     latest_reading: MachineReading | None
     latest_prediction: PredictionBrief | None
     primary_recommendation: RecommendationBrief | None = Field(
@@ -42,7 +46,6 @@ class MachineDetail(MachineSummary):
     customer_id: int
     model: str
     hourly_downtime_cost_eur: float
-    tool_change_seq: int
     installed_at: date | None
 
 

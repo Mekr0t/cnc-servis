@@ -121,6 +121,12 @@ def test_factors_fields(openapi: dict[str, Any]) -> None:
     }
 
 
+def test_machine_list_carries_what_the_simulator_reads(openapi: dict[str, Any]) -> None:
+    # SPEC §6: the simulator follows these fields of GET /machines.
+    required = set(_schema(openapi, "MachineSummary")["required"])
+    assert {"sim_scenario", "quality_variant", "tool_change_seq", "status"} <= required
+
+
 def test_models_report_has_input_ranges(openapi: dict[str, Any]) -> None:
     assert "input_ranges" in _schema(openapi, "ModelsReport")["required"]
 
