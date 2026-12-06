@@ -21,5 +21,6 @@ scikit-learn==1.7.2
 # CPU-only build of xgboost (same `xgboost` module, without the CUDA libraries)
 xgboost-cpu==3.0.5
 joblib==1.5.2
-# top_factors: SHAP TreeExplainer, built once at model load (SPEC 4.6)
+
+# Explainability: SHAP TreeExplainer for top_factors (SPEC §4.6)
 shap==0.54.1
