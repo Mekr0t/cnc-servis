@@ -1,0 +1,244 @@
+% Slovenská pracovná verzia. Zostavenie z docs/report/: tectonic pracovna-sprava-sk.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{fontspec}
+\usepackage[slovak]{babel}
+\usepackage{graphicx,booktabs,tabularx}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../../ml/reports/figures/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\raggedbottom
+\title{CNC Servis}
+\author{\href{https://github.com/martinsaxa}{Martin Saxa} \and
+        \href{https://github.com/Mekr0t}{Roman Šafranko} \and
+        \href{https://github.com/Shars4}{Samuel Šarkan} \and
+        \href{https://github.com/jakub-spisak}{Jakub Spišák}}
+\date{}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+CNC Servis odhaduje pravdepodobnosť poruchy CNC frézy z prevádzkových meraní.
+Na syntetických dátach AI4I 2020 porovnávame predikčné modely a na príklade
+prehrievania ukazujeme, ako môže dispečer vybrať zásah podľa očakávanej
+straty, ceny opravy a dĺžky odstávky.
+\end{abstract}
+
+\section{Kto rozhoduje a podľa čoho}
+Zákazník prevádzkuje stroj a znáša stratu z neplánovanej odstávky.
+Dispečer servisnej firmy sleduje viac strojov naraz. Vyberá zásah,
+prideľuje technika a plánuje termín. Technik vykoná prácu a zaznamená jej
+výsledok. Odporúčanie je podkladom na rozhodnutie; pracovný príkaz vzniká
+až jeho prijatím.
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Údaj na obrazovke & Otázka, ktorú rieši dispečer \\
+\midrule
+Pravdepodobnosť poruchy & Ako pravdepodobná je porucha pri aktuálnych podmienkach? \\
+Očakávaná strata & Koľko eur je v ohrození, ak sa nezasiahne? \\
+Čistý prínos zásahu & Koľko z tejto straty zásah v priemere odvráti po odpočítaní vlastných nákladov? \\
+Priorita a termín & Ktorému stroju sa treba venovať najskôr? \\
+\bottomrule
+\end{tabularx}
+
+\subsection*{Čo znamená typ poruchy}
+Pri nedostatočnom odvode tepla (HDF) má zmysel preveriť chladenie a otáčky.
+Pri výkonovej poruche (PWF) je dôležitý vzťah otáčok a krútiaceho momentu.
+Preťaženie (OSF) súvisí aj s tým, ako dlho už nástroj pracuje; výmena
+opotrebovaného nástroja (TWF) môže byť namieste aj bez silného signálu
+z modelu. Náhodná porucha (RNF) nemá spoľahlivý prediktor. Systém preto
+musí vedieť navrhnúť aj obyčajnú kontrolu, keď príčinu nevie rozlíšiť.
+
+\clearpage
+\section{Dáta: čo sa z meraní dá vyčítať}
+Zdrojom je syntetický súbor AI4I 2020 \cite{ai4i}. Z 10\,000 meraní má
+339 príznak poruchy. Bezporuchové prípady teda výrazne prevažujú
+(obr.~\ref{fig:triedy}). Deväť porúch nemá určený typ: pri predikcii
+samotnej poruchy ich ponechávame, pri učení typu ich vynechávame.
+V 18 riadkoch bol označený náhodný typ bez poruchy; pri čistení sa
+opravil príznak RNF. Žiadny riadok nebolo potrebné odstrániť.
+
+\begin{center}
+\includegraphics[width=.90\linewidth,height=.24\textheight,keepaspectratio]{01_class_and_mode_distribution.png}
+\par\refstepcounter{figure}\label{fig:triedy}\small Obr.~\thefigure:
+Početnosti tried a typov porúch po čistení. Jedno meranie môže mať viac typov.
+\end{center}
+
+Model dostáva variant výrobku, teplotu vzduchu a procesu, otáčky,
+krútiaci moment a čas používania nástroja. Z nich sa dopočíta rozdiel
+teplôt, výkon a súčin momentu s časom používania. Obrázok~\ref{fig:vykon}
+ukazuje, prečo samotné vysoké otáčky nestačia na označenie výkonovej
+poruchy: ten istý výkon možno dosiahnuť rôznymi kombináciami otáčok a momentu.
+
+\begin{center}
+\includegraphics[width=.90\linewidth,height=.26\textheight,keepaspectratio]{02_speed_torque_power.png}
+\par\refstepcounter{figure}\label{fig:vykon}\small Obr.~\thefigure:
+Otáčky a krútiaci moment voči hraniciam výkonu použitým pri tvorbe dát.
+\end{center}
+
+\clearpage
+\section{Predikcia: kedy má zaznieť výstraha}
+Tréningová a testovacia množina sú oddelené v pomere 80:20 so zachovaním
+podielu porúch. Model sa vyberá päťnásobnou krížovou validáciou na
+tréningovej časti podľa PR-AUC. Tá vyhodnocuje, ako dobre model odlišuje
+poruchy naprieč rôznymi prahmi. Typ poruchy nie je vstupom binárneho
+modelu: pri skutočnom rozhodovaní ho ešte nepoznáme.
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Model & F1 & Záchytnosť & PR-AUC \\
+\midrule
+Vždy bez poruchy & 0,000 & 0,000 & 0,034 \\
+Logistická regresia & 0,283 & 0,868 & 0,449 \\
+Random Forest & 0,862 & 0,779 & 0,873 \\
+XGBoost & 0,671 & 0,868 & 0,889 \\
+\bottomrule
+\end{tabular}
+\par\small Testovacia množina; učené modely používajú aj odvodené vstupy.
+F1 a záchytnosť sú pri spoločnom prahu 0,5. Zdroj: \cite{vysledky}.
+\end{center}
+
+Aj stratégia „nikdy nehlás poruchu“ má na teste správnosť 96,6\,\%,
+ale nezachytí ani jednu poruchu. Random Forest dosiahol na teste vyššie F1
+než XGBoost, kým XGBoost mal vyššiu testovaciu PR-AUC. Pre nasadenie bol
+vybraný Random Forest podľa tréningovej validácie; test na výber neslúžil.
+
+\subsection*{Dva rôzne náklady na chybu}
+Vynechaná porucha má v experimente cenu 1\,500~€, zbytočná kontrola 100~€.
+Ide o modelové náklady, nie o faktúry. Pri výbere prahu sa preto minimalizuje
+súčet nákladov oboch chýb na tréningových predikciách získaných mimo
+tréningového dielu príslušného modelu. Po izotonickej kalibrácii vyšiel
+prah 0,19. Na oddelenom teste pri ňom model zachytil 56 zo 68 porúch,
+12 vynechal a vyvolal 17 falošných poplachov. Náklad je tak
+$12 \times 1\,500 + 17 \times 100 = 19\,700$~€, oproti 22\,700~€ pri
+prahu 0,5 pre ten istý kalibrovaný model.
+
+\subsection*{Kde model potrebuje doménové pravidlo}
+Pri opotrebovaní nástroja nastáva porucha v syntetických dátach náhodne
+v určitom intervale. Binárny model pri zvolenom prahu zachytil len
+10\,\% testovacích prípadov TWF. Preto sa pri zostávajúcej životnosti
+najviac 30 minút do hranice 200 minút zaradí výmena medzi odporúčania,
+aj keď by samotný ekonomický výpočet výmenu nevybral.
+
+\clearpage
+\section{Výber zásahu: príklad CNC-03}
+Pre každý typ poruchy sa jeho odhadovaná pravdepodobnosť násobí cenou
+opravy vrátane odstávky. Zásah odvráti iba časť tejto straty. Od odvrátenej
+straty sa odpočíta materiál, práca, odstávka a spomalenie výroby.
+Hodinová strata závisí od kritickosti stroja: pri A je to 250~€, pri B
+150~€ a pri C 80~€. Sadzba práce je 45~€/h. Ide o predpoklady katalógu
+pre demonštráciu, nie o namerané ceny servisných firiem.
+
+V ilustračnom scenári zo špecifikácie \cite{spec} ide o stroj triedy B,
+s pravdepodobnosťou poruchy 72\,\%, rozdielom teplôt 8,3~K a otáčkami
+1\,310 za minútu. Pre HDF je odhad 68\,\%. Ak by táto porucha nastala,
+oprava stojí 600~€ a štyri hodiny odstávky ďalších 600~€. Príspevok HDF
+k očakávanej strate je teda $0{,}68 \times 1\,200 = 816$~€. Po započítaní
+ostatných typov je celková očakávaná strata bez zásahu 972,50~€.
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Možnosť & Cena zásahu & Odvrátená strata & Čistý prínos \\
+\midrule
+Upraviť otáčky & 34,50~€ & 530,10~€ & 495,60~€ \\
+Servis chladenia & 382,50~€ & 734,40~€ & 351,90~€ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Servis chladenia odvráti väčšiu stratu, ale vyžaduje odstávku. Úprava
+otáčok zaberie 0,1 hodiny práce a zníži výkon výroby v rozsahu
+zodpovedajúcom 0,2 hodiny odstávky. Má preto vyšší čistý prínos
+a je primárnym odporúčaním. Dispečer dostane prioritu P2: zásah treba
+vykonať do ôsmich hodín. Servis chladenia je alternatíva, nie druhý povinný
+zásah. Vo flotilovom prehľade sa za stroj započíta len strata z jeho
+najnovšieho otvoreného primárneho odporúčania.
+
+\subsection*{Kontrolné scenáre}
+Pri bežnej prevádzke bez zvýšeného rizika nevzniká príkaz. Pri preťažení
+kritického stroja môže byť prvou voľbou zníženie zaťaženia; pri závažnej
+výkonovej poruche aj okamžité odstavenie. Pri opotrebovaní rozhoduje tiež
+zvyšná životnosť nástroja. Ak riziko stúplo, ale príčina je nejasná
+a žiadny zásah nedosiahne minimálny čistý prínos 50~€, systém navrhne
+zvýšené sledovanie. Tieto prípady slúžia spolu s príkladom CNC-03 na
+overenie poradia zásahov nezávisle od výsledku učenia.
+
+\clearpage
+\section{Odporúčanie v informačnom systéme}
+Obrázok~\ref{fig:architektura} sleduje dve cesty do systému: simulátor
+posiela údaje o stroji a dispečer cez web rozhoduje o servisnom zásahu.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth,height=.39\textheight,keepaspectratio]{img/architektura-sk.png}
+\caption{Komponenty CNC Servis. Plné šípky označujú tok údajov počas prevádzky,
+prerušovaná šípka dodanie vopred natrénovaného modelu.}
+\label{fig:architektura}
+\end{figure}
+
+\textbf{Od merania k odporúčaniu.} Simulátor odošle meranie do API metódou
+\texttt{POST}. Backend podľa identifikátora stroja priradí meranie, vypočíta príznaky,
+odhadne pravdepodobnosti porúch a odovzdá ich modulu na výber zásahu.
+Ten porovná náklady a prínosy bez prístupu k databáze. Servisná vrstva
+uloží meranie, predikciu a výsledné odporúčania do PostgreSQL.
+
+\textbf{Od rozhodnutia k príkazu.} Dispečer otvorí odporúčanie v aplikácii
+React. Nginx presmeruje požiadavku na API; pri prijatí odporúčania backend
+vytvorí pracovný príkaz. Režim \emph{what-if} používa rovnakú predikciu
+a výber zásahu, výsledok však vráti iba do prehliadača.
+
+\textbf{Tréning a nasadenie.} Tréning aj API používajú rovnaký výpočet
+príznakov. API pri štarte načíta uložený model s prahom, takže spracovanie
+nového merania nevyžaduje ďalší tréning. Lokálne služby spája Docker
+Compose; v návrhu pre Azure bežia web, API a simulátor v Container Apps
+a dáta uchováva spravovaná služba Azure Database for PostgreSQL.
+
+\clearpage
+\subsection*{Ako predviesť rozhodnutie dispečera}
+Obrázok~\ref{fig:prikazy} ukazuje posledný krok zásahu: pri dokončení
+vybraného príkazu možno zaznamenať skutočnú cenu práce a poznámku technika.
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{img/ui-demo/work-orders.png}
+\caption{Riadenie pracovných príkazov v rozhraní dispečera. Snímka
+zostaveného frontendu s ukážkovými údajmi (verzia \texttt{34041e0}).}
+\label{fig:prikazy}
+\end{figure}
+\begin{enumerate}
+\item V prehľade flotily otvoriť stroj so zvýšenou prioritou. V detaile
+porovnať priebeh otáčok a rozdielu teplôt s aktuálnou predikciou.
+\item Otvoriť odporúčanie a porovnať primárny zásah s alternatívou podľa
+čistého prínosu a termínu. Prijatím vznikne pracovný príkaz; pri
+zamietnutí sa zaznamená dôvod.
+\item Prideliť technika a dokončiť príkaz. V simulácii sa stroj vráti
+do normálneho scenára. Pri výmene nástroja sa resetuje aj jeho
+opotrebovanie. Nasledujúce merania ukážu vývoj po zásahu.
+\item V režime \emph{what-if} zmeniť moment alebo otáčky a porovnať výsledok.
+Takáto skúška neukladá meranie ani nevytvára pracovný príkaz.
+\end{enumerate}
+
+\clearpage
+\section{Záver a hranice použitia}
+Prínos systému spočíva v tom, že dispečer vie vysvetliť výber zásahu:
+na CNC-03 má lacná úprava otáčok väčší čistý prínos než dôkladnejší servis.
+Výsledky učenia však pochádzajú zo syntetických meraní. Pokles rizika
+v simulátore nie je dôkazom úspory v prevádzke. Na prevádzkové overenie
+by bolo potrebné porovnať predikcie so skutočnými poruchami a odhady
+nákladov s časmi a cenami dokončených servisných príkazov.
+
+\begin{thebibliography}{9}
+\bibitem{ai4i} S. Matzka: \emph{AI4I 2020 Predictive Maintenance Dataset}.
+UCI Machine Learning Repository, 2020. \url{https://doi.org/10.24432/C5HS5C}.
+\bibitem{vysledky} CNC Servis: výstupy čistenia a tréningu
+(\texttt{ml/reports/cleaning.json}, \texttt{ml/reports/metrics.json});
+grafy z \texttt{ml/reports/figures/}. Modely:
+\href{https://scikit-learn.org/}{scikit-learn} a
+\href{https://xgboost.readthedocs.io/}{XGBoost}.
+\bibitem{spec} CNC Servis: \texttt{docs/SPEC.md}, najmä §3 (API)
+a §5 (katalóg, náklady, príklad a validačné scenáre).
+\end{thebibliography}
+\end{document}
