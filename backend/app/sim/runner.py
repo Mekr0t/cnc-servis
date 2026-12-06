@@ -221,6 +221,7 @@ def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per request
     settings = SimSettings()
     if not settings.sim_enabled:
         logger.info("simulator disabled (SIM_ENABLED=false), idling")
