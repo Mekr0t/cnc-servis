@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { useWhatIfMachines, useWhatIfPrediction, type WhatIfInput, type WhatIfPrediction } from '@/api/what-if';
-import { decimal, displayDate, euros } from '@/lib/dispatch-format';
-import { probability } from '@/lib/formats';
+import { decimal, displayDate, euros, probability, signedContribution } from '@/lib/formats';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
 import { POWER_MAX_W, POWER_MIN_W, STRAIN_LIMITS, TOOL_LIFE_MIN } from '@/lib/what-if-limits';
 import { DigitalTwin } from '@/twin/digital-twin';
 import { highestPriority } from '@/twin/twin-state';
-import { Button } from './ui/button';
+import { LoadError } from './load-error';
+import { Priority, StatusBadge } from './status-badge';
 
 const debounceMs = 300;
 const celsiusOffset = 273.15;
@@ -31,11 +31,6 @@ const ranges: RangeSpec[] = [
     hint: 'Service interval ' + TOOL_LIFE_MIN + ' min' },
 ];
 
-const actionLabels: Record<string, string> = {
-  EMERGENCY_STOP: 'Stop the machine', TOOL_REPLACE: 'Replace the tool', COOLING_SERVICE: 'Service the cooling system',
-  DRIVE_INSPECTION: 'Inspect the spindle drive', SPEED_ADJUST: 'Adjust spindle speed', LOAD_REDUCE: 'Reduce cutting load',
-  JOB_RESCHEDULE: 'Reschedule the job', MONITOR: 'Monitor the machine',
-};
 const modeLabels: Record<string, string> = {
   HDF: 'Heat dissipation (HDF)', PWF: 'Power (PWF)', OSF: 'Overstrain (OSF)', TWF: 'Tool wear (TWF)',
 };
@@ -46,7 +41,6 @@ const factorLabels: Record<string, string> = {
   air_temp_k: 'Air temperature', process_temp_k: 'Process temperature', variant_code: 'Quality variant',
   tool_life_remaining_min: 'Remaining tool life',
 };
-const shap = new Intl.NumberFormat('en-GB', { maximumSignificantDigits: 3, signDisplay: 'exceptZero' });
 
 function TelemetrySlider({ spec, value, onChange }: { spec: RangeSpec; value: number; onChange: (value: number) => void }) {
   const { key, label, unit, min, max, step, hint } = spec;
@@ -115,7 +109,9 @@ function PredictionResult({ result, input }: { result: WhatIfPrediction; input: 
           <span style={{ width: result.failure_probability * 100 + '%' }} />
           <span className="what-if-marker" style={{ left: result.threshold * 100 + '%' }} />
         </div>
-        <p><strong>{result.is_failure_predicted ? 'Failure predicted' : 'Below threshold'}</strong>
+        <p><StatusBadge tone={result.is_failure_predicted ? 'danger' : 'success'}>
+          {result.is_failure_predicted ? 'Failure predicted' : 'Below threshold'}
+        </StatusBadge>
           <span className="machine-muted">{probability.format(result.threshold)} model threshold</span></p>
       </div>
       <DerivedValues values={result.derived} input={input} />
@@ -128,7 +124,7 @@ function PredictionResult({ result, input }: { result: WhatIfPrediction; input: 
         <dl className="machine-pairs">{result.top_factors?.slice(0, 3).map((factor) => (
           <div key={factor.feature}>
             <dt>{factorLabels[factor.feature] ?? factor.feature.replaceAll('_', ' ')}</dt>
-            <dd>{shap.format(factor.contribution)}</dd>
+            <dd>{signedContribution.format(factor.contribution)}</dd>
           </div>
         ))}</dl>
         <p className="machine-muted">Signed SHAP contributions for this prediction.</p>
@@ -137,8 +133,8 @@ function PredictionResult({ result, input }: { result: WhatIfPrediction; input: 
       {actions.length ? <ul className="what-if-actions">{actions.map((action) => (
         <li key={action.action_code}>
           <div className="what-if-action-title">
-            <h4>{actionLabels[action.action_code] ?? action.action_code}</h4>
-            <p>{action.is_primary ? 'Primary' : 'Alternative'} · {action.priority}</p>
+            <h4>{action.action_name}</h4>
+            <p className="record-meta">{action.is_primary ? 'Primary' : 'Alternative'} <Priority value={action.priority} /></p>
           </div>
           <p>{action.rationale}</p>
           <dl className="what-if-costs">
@@ -202,10 +198,10 @@ export function WhatIfPage() {
             </div>
           </div>
           {machines.isPending && <p className="machine-muted" role="status">Loading machine options…</p>}
-          {machines.isError && <div className="fleet-error">
-            <p role="alert">Could not load machine options. You can use the default context.</p>
-            <Button type="button" disabled={machines.isFetching} onClick={() => void machines.refetch()}>Retry</Button>
-          </div>}
+          {machines.isError && <LoadError message="Could not load machine options. You can use the default context."
+            busy={machines.isFetching} onRetry={() => void machines.refetch()} />}
+          {machines.data?.length === 0 && !machines.isError &&
+            <p className="machine-muted">No machines are available. You can use the default context.</p>}
           {ranges.map((range) => <TelemetrySlider key={range.key} spec={range} value={input[range.key]}
             onChange={(value) => setInput((previous) => ({ ...previous, [range.key]: value }))} />)}
           <button type="button" className="what-if-reset" onClick={() => setInput(initialInput)}>Reset inputs</button>
@@ -214,11 +210,9 @@ export function WhatIfPage() {
 
         <section className="machine-panel what-if-result" aria-labelledby="what-if-result">
           <h2 id="what-if-result">Prediction preview</h2>
-          {prediction.isError ? <div className="fleet-error">
-            <p role="alert">{prediction.error instanceof ApiError && prediction.error.status === 503
-              ? 'The prediction model is unavailable. Try again shortly.' : 'Could not calculate the prediction. Try again.'}</p>
-            <Button type="button" disabled={prediction.isFetching} onClick={() => void prediction.refetch()}>Retry</Button>
-          </div> : <p className={prediction.data ? 'sr-only' : 'empty'} role="status">
+          {prediction.isError ? <LoadError busy={prediction.isFetching} onRetry={() => void prediction.refetch()}
+            message={prediction.error instanceof ApiError && prediction.error.status === 503
+              ? 'The prediction model is unavailable. Try again shortly.' : 'Could not calculate the prediction. Try again.'} /> : <p className={prediction.data ? 'sr-only' : 'empty'} role="status">
             {prediction.data ? 'Prediction updated. ' + probability.format(prediction.data.failure_probability) + ' failure probability.'
               : 'Calculating prediction…'}
           </p>}

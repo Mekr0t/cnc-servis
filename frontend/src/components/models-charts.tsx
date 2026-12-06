@@ -1,9 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { DatasetAnalysis, PrecisionRecallCurve } from '@/api/models';
-import { probability, wholeNumber as count } from '@/lib/formats';
+import { decimal, probability, wholeNumber as count } from '@/lib/formats';
 
-const rpmFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
-const torqueFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 const modes: Record<string, string> = {
   no_failure: 'No failure', hdf: 'HDF', pwf: 'PWF', osf: 'OSF', twf: 'TWF',
   rnf: 'RNF', multiple: 'Multiple modes', none: 'Failure without mode',
@@ -99,8 +97,8 @@ export function SpeedTorque({ analysis }: { analysis: DatasetAnalysis }) {
             {labels.map((key) => <option value={key} key={key}>{modes[key] ?? key}</option>)}
           </select>
         </div>
-        <Plot x={{ min: bounds.minRpm - 25, max: bounds.maxRpm + 25, label: 'Spindle speed (rpm)', format: rpmFormat.format }}
-          y={{ min: 0, max: Math.max(1, Math.ceil(bounds.maxTorque / 4) * 4), label: 'Torque (Nm)', format: rpmFormat.format }}>
+        <Plot x={{ min: bounds.minRpm - 25, max: bounds.maxRpm + 25, label: 'Spindle speed (rpm)', format: count.format }}
+          y={{ min: 0, max: Math.max(1, Math.ceil(bounds.maxTorque / 4) * 4), label: 'Torque (Nm)', format: count.format }}>
           {(project) => <>
             {groups.filter((group) => !mode || mode === group.key).map((group) => (
               <path key={group.key} fill="none" stroke={color(group.key)} strokeWidth={group.key === 'no_failure' ? 2 : 3.5}
@@ -127,7 +125,7 @@ export function SpeedTorque({ analysis }: { analysis: DatasetAnalysis }) {
                 <caption>Speed and torque measurements</caption>
                 <thead><tr><th scope="col">Speed (rpm)</th><th scope="col">Torque (Nm)</th><th scope="col">Mode</th></tr></thead>
                 <tbody>{filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((point, index) => (
-                  <tr key={index}><td>{count.format(point.rpm)}</td><td>{torqueFormat.format(point.torque)}</td>
+                  <tr key={index}><td>{count.format(point.rpm)}</td><td>{decimal.format(point.torque)}</td>
                     <td>{modes[point.mode] ?? point.mode}</td></tr>
                 ))}</tbody>
               </table>
