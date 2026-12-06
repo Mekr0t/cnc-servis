@@ -121,7 +121,7 @@ Response (probability values are illustrative):
 
 ```json
 {
-  "model_version": "2026-12-09-rf-v1",
+  "model_version": "2026-12-09T1400-rf",
   "failure_probability": 0.72,
   "threshold": 0.30,
   "is_failure_predicted": true,
@@ -239,22 +239,27 @@ ml/reports/
 └── figures/*.png       # images for the documentation
 ```
 
-`metadata.json`:
+`metadata.json` (written by `ml/src/export.py`; every number is copied from `reports/metrics.json`, the metrics are test-set values at the chosen threshold):
 
 ```json
 {
-  "version": "2026-12-09-rf-v1",
+  "version": "2026-12-09T1400-rf",
   "trained_at": "2026-12-09T14:00:00Z",
   "sklearn_version": "x.y.z",
-  "binary": {"algorithm": "RandomForestClassifier", "features": ["..."], "threshold": 0.30, "metrics": {"f1": 0.0, "pr_auc": 0.0}},
-  "modes":  {"algorithm": "RandomForestClassifier", "labels": ["TWF", "HDF", "PWF", "OSF"], "metrics": {"recall_per_mode": {}}},
-  "dataset": {"name": "AI4I 2020", "rows": 10000, "positives": 339}
+  "versions": {"xgboost": "x.y.z", "numpy": "x.y.z", "pandas": "x.y.z", "python": "x.y.z"},
+  "binary": {"algorithm": "RandomForestClassifier", "calibration": "isotonic", "features": ["..."], "threshold": 0.19, "metrics": {"f1": 0.0, "pr_auc": 0.0, "precision": 0.0, "recall": 0.0, "brier": 0.0, "cv_pr_auc": 0.0}},
+  "modes":  {"algorithm": "RandomForestClassifier", "labels": ["TWF", "HDF", "PWF", "OSF"], "features": ["..."], "metrics": {"recall_per_mode": {}, "pr_auc_per_mode": {}, "top_mode_accuracy": 0.0}},
+  "dataset": {"name": "AI4I 2020", "rows": 10000, "positives": 339},
+  "input_ranges": {"split": "train", "columns": {"air_temp_k": {"min": 295.3, "max": 304.5}, "process_temp_k": {"min": 305.7, "max": 313.8}, "rotational_speed_rpm": {"min": 1168, "max": 2886}, "torque_nm": {"min": 3.8, "max": 76.6}, "tool_wear_min": {"min": 0, "max": 253}}},
+  "files": {"model_binary.joblib": 0, "model_modes.joblib": 0}
 }
 ```
 
+`input_ranges` holds the min and max of the five raw numeric inputs (K, rpm, Nm, min) over the training split, computed by `train.py` and copied unchanged into `metadata.json` (the values above are illustrative). The what-if screen (§7) bounds its sliders to `input_ranges`, served by `GET /models`. Older metadata without the key still loads (`input_ranges` is `None`).
+
 - The artifacts in `current/` are **committed** (target < 20 MB; for RF limit `max_depth` / `n_estimators`) so that `docker compose up` works from a clean clone without training.
 - At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it.
-- Training: `docker compose --profile train run --rm trainer`. It uses the same image as the API, hence the same library versions.
+- Training: `docker compose --profile train run --rm trainer` (runs `python ml/src/train.py --artifacts-dir ml/artifacts/current`; without `--artifacts-dir` the script exports nothing). It uses the same image as the API, hence the same library versions. The exported models are fitted on the training split (the one the test metrics describe); `binary` is the calibrated variant iff `calibration` is `isotonic`. Export fails if the artifacts exceed 20 MB.
 - For the hosted deployment the artifacts are baked into the api image (§8), so no volume is needed on Azure.
 
 ### 4.6 Explainability *(should)*

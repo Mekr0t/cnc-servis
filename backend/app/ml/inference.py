@@ -49,3 +49,18 @@ def mode_probabilities(model: Any, x: pd.DataFrame) -> list[dict[str, float]]:
         {label: float(columns[j][r]) for j, label in enumerate(MODE_LABELS)}
         for r in range(len(x))
     ]
+
+
+def failure_probability(model: Any, x: pd.DataFrame) -> list[float]:
+    """Return P(failure) (class 1) for every row of ``x``.
+
+    Works for a plain classifier and for ``CalibratedClassifierCV``. If the model
+    saw a single class in training, the probability is 0.0 (class 0) or 1.0.
+    """
+    proba = np.asarray(model.predict_proba(x), dtype=float)
+    if proba.shape[1] >= 2:
+        col = proba[:, 1]
+    else:
+        classes = getattr(model, "classes_", [0])
+        col = proba[:, 0] if int(classes[0]) == 1 else np.zeros(proba.shape[0])
+    return [float(v) for v in np.clip(col, 0.0, 1.0)]
