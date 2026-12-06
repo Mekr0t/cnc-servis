@@ -7,6 +7,7 @@ import { HDF_DELTA_T_K } from '@/lib/telemetry-limits';
 import { TOOL_LIFE_MIN } from '@/lib/what-if-limits';
 import { TwinDiagram } from './twin-diagram';
 import { getTwinModel } from './twin-model';
+import type { CameraActions } from './twin-scene';
 import { describeTwin, type TwinPriority, type TwinReading } from './twin-state';
 
 const ThreeScene = lazy(async () => ({ default: (await import('./twin-scene')).TwinScene }));
@@ -63,11 +64,11 @@ type TwinProps = {
 export function DigitalTwin({ title, machineModel, reading, priority, toolChanges, readingLabel, spindleAvailable = true }: TwinProps) {
   const heading = useId();
   const viewport = useRef<HTMLDivElement>(null);
+  const cameraActions = useRef<CameraActions>(null);
   const [hardware3D] = useState(supports3D);
   const [render3D, setRender3D] = useState(hardware3D);
   const [mount3D, setMount3D] = useState(hardware3D);
   const [sceneReady, setSceneReady] = useState(false);
-  const [cameraReset, setCameraReset] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   const [hasBeenVisible, setHasBeenVisible] = useState(visible);
@@ -112,7 +113,13 @@ export function DigitalTwin({ title, machineModel, reading, priority, toolChange
           {hardware3D && <button type="button" onClick={switchView}>
             {render3D ? 'Use 2D view' : 'Use 3D view'}
           </button>}
-          {show3D && <button type="button" onClick={() => setCameraReset((value) => value + 1)}>Reset view</button>}
+          {show3D && <>
+            <div className="twin-zoom-controls" role="group" aria-label="3D zoom">
+              <button type="button" aria-label="Zoom out" onClick={() => cameraActions.current?.zoomBy(-1)}>−</button>
+              <button type="button" aria-label="Zoom in" onClick={() => cameraActions.current?.zoomBy(1)}>+</button>
+            </div>
+            <button type="button" onClick={() => cameraActions.current?.reset()}>Reset view</button>
+          </>}
           {!prefersReduced && canMove && <button type="button" onClick={() => setPlaying((value) => !value)}>
             {playing ? 'Pause motion' : 'Resume motion'}
           </button>}
@@ -125,7 +132,7 @@ export function DigitalTwin({ title, machineModel, reading, priority, toolChange
             <SceneBoundary onUnavailable={useFallback}>
               <Suspense fallback={null}>
                 <ThreeScene model={model} state={state} motion={motion && render3D}
-                  interactive={show3D} cameraReset={cameraReset}
+                  interactive={show3D} cameraActions={cameraActions}
                   onReady={showScene} onUnavailable={useFallback} />
               </Suspense>
             </SceneBoundary>

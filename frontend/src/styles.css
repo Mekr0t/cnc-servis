@@ -355,6 +355,8 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
 .twin-controls button { min-height: 2.75rem; border: 1px solid #879ba3; border-radius: .25rem; padding-inline: .65rem;
   color: var(--color-primary); font-size: .9rem; font-weight: 650; cursor: pointer; }
 .twin-controls button:hover { background: #e3eff0; }
+.twin-zoom-controls { display: flex; gap: .25rem; }
+.twin-zoom-controls button { min-width: 2.75rem; }
 .twin-layout { display: grid; gap: .85rem; align-items: start; }
 .twin-viewport { display: grid; place-items: center; position: relative; overflow: hidden; min-width: 0;
   height: clamp(14rem, 48vw, 25rem); background: #eaf1f1; border: 1px solid var(--color-border); }

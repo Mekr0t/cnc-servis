@@ -1,7 +1,9 @@
 import { Html, OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useRef, type ComponentRef, type KeyboardEvent, type RefObject } from 'react';
-import { OrthographicCamera, type Group, type Mesh } from 'three';
+import {
+  useEffect, useImperativeHandle, useLayoutEffect, useRef, type ComponentRef, type KeyboardEvent, type RefObject,
+} from 'react';
+import { MathUtils, type Group, type Mesh } from 'three';
 import { Priority } from '@/components/status-badge';
 import type { TwinState } from './twin-state';
 
@@ -10,12 +12,20 @@ import { axisRotation, spindleGlow, spindleParts, toolPart, type Part, type Twin
 const tau = Math.PI * 2;
 const cameraPosition = [6, 4.65, 8] as const;
 const cameraTarget: [number, number, number] = [0, 1.48, 0];
+const minZoom = 0.7;
+const maxZoom = 2.6;
+const zoomStep = 1.2;
 const orbitStep = Math.PI / 12;
 const cameraKeys = {
   ArrowLeft: [-orbitStep, 0], ArrowRight: [orbitStep, 0],
   ArrowUp: [0, -orbitStep], ArrowDown: [0, orbitStep],
 } as const;
 type Orbit = ComponentRef<typeof OrbitControls>;
+
+export type CameraActions = {
+  reset: () => void;
+  zoomBy: (direction: 1 | -1) => void;
+};
 
 function ModelPart({ part }: { part: Part }) {
   return (
@@ -27,26 +37,45 @@ function ModelPart({ part }: { part: Part }) {
   );
 }
 
-function CameraControls({ orbit, reset, interactive }: {
-  orbit: RefObject<Orbit | null>; reset: number; interactive: boolean;
+function CameraControls({ orbit, actions, interactive }: {
+  orbit: RefObject<Orbit | null>; actions: RefObject<CameraActions | null>; interactive: boolean;
 }) {
   const { camera, size, invalidate } = useThree();
-  useLayoutEffect(() => {
-    if (!(camera instanceof OrthographicCamera)) return;
-    camera.zoom = Math.min(size.width / 6.05, size.height / 4.35);
-    camera.updateProjectionMatrix();
-    invalidate();
-  }, [camera, invalidate, size.height, size.width]);
+  const fitZoom = Math.min(size.width / 6.05, size.height / 4.35) || 1;
+  const lastFit = useRef<number | null>(null);
 
   useLayoutEffect(() => {
+    lastFit.current = null;
     camera.position.set(...cameraPosition);
     camera.lookAt(...cameraTarget);
     orbit.current?.update();
-    invalidate();
-  }, [camera, invalidate, orbit, reset]);
+  }, [camera, orbit]);
 
-  return <OrbitControls ref={orbit} target={cameraTarget} enabled={interactive}
-    enablePan={false} enableZoom={false} enableDamping={false}
+  useLayoutEffect(() => {
+    const zoomFactor = lastFit.current === null ? 1 : camera.zoom / lastFit.current;
+    lastFit.current = fitZoom;
+    camera.zoom = fitZoom * zoomFactor;
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, fitZoom, invalidate]);
+
+  useImperativeHandle(actions, () => ({
+    reset() {
+      camera.position.set(...cameraPosition);
+      camera.zoom = fitZoom;
+      camera.updateProjectionMatrix();
+      orbit.current?.update();
+      invalidate();
+    },
+    zoomBy(direction) {
+      camera.zoom = MathUtils.clamp(camera.zoom * zoomStep ** direction, fitZoom * minZoom, fitZoom * maxZoom);
+      camera.updateProjectionMatrix();
+      invalidate();
+    },
+  }), [camera, fitZoom, invalidate, orbit]);
+
+  return <OrbitControls ref={orbit} target={cameraTarget} enabled={interactive} enablePan={false} enableDamping={false}
+    minZoom={fitZoom * minZoom} maxZoom={fitZoom * maxZoom}
     minPolarAngle={Math.PI / 12} maxPolarAngle={Math.PI / 2 - 0.06} />;
 }
 
@@ -109,8 +138,8 @@ function ToolAssembly({ model, state, motion }: { model: TwinModel; state: TwinS
           <meshStandardMaterial color={state.toolColor} metalness={0.2} roughness={0.48} />
         </mesh>
         {[0, 1, 2].map((index) => <group key={index} rotation={[0, index * tau / 3, 0]}>
-          <mesh position={[0.1, 0, 0]} rotation={[0, 0, -0.15]}>
-            <boxGeometry args={[0.04, 0.36, 0.04]} />
+          <mesh position={[0.097, 0, 0]} rotation={[0, 0, -0.027]}>
+            <boxGeometry args={[0.012, 0.34, 0.026]} />
             <meshStandardMaterial color={index === 0 ? '#d4dcdc' : '#28434c'} roughness={0.52} />
           </mesh>
         </group>)}
@@ -128,16 +157,21 @@ function ToolAssembly({ model, state, motion }: { model: TwinModel; state: TwinS
   );
 }
 
-export function TwinScene({ model, state, motion, interactive, cameraReset, onReady, onUnavailable }: {
+export function TwinScene({ model, state, motion, interactive, cameraActions, onReady, onUnavailable }: {
   model: TwinModel; state: TwinState; motion: boolean; onReady: () => void; onUnavailable: () => void;
-  interactive: boolean; cameraReset: number;
+  interactive: boolean; cameraActions: RefObject<CameraActions | null>;
 }) {
   const orbit = useRef<Orbit>(null);
 
-  function rotateWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+  function moveWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
     const controls = orbit.current;
-    if (!interactive || !controls || event.altKey || event.ctrlKey || event.metaKey
-      || !Object.hasOwn(cameraKeys, event.key)) return;
+    if (!interactive || !controls || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === '+' || event.key === '=' || event.key === '-') {
+      event.preventDefault();
+      cameraActions.current?.zoomBy(event.key === '-' ? -1 : 1);
+      return;
+    }
+    if (!Object.hasOwn(cameraKeys, event.key)) return;
     event.preventDefault();
     const [azimuth, elevation] = cameraKeys[event.key as keyof typeof cameraKeys];
     if (azimuth !== 0) controls.setAzimuthalAngle(controls.getAzimuthalAngle() + azimuth);
@@ -145,11 +179,18 @@ export function TwinScene({ model, state, motion, interactive, cameraReset, onRe
   }
 
   return (
-    <Canvas className="twin-orbit-view" role="group" aria-label="3D view. Drag or use the arrow keys to rotate."
-      tabIndex={interactive ? 0 : -1} onKeyDown={rotateWithKeyboard}
+    <Canvas className="twin-orbit-view" role="group" tabIndex={interactive ? 0 : -1}
+      aria-label="3D view. Drag or use the arrow keys to rotate. Pinch, scroll when focused, or press plus and minus to zoom."
+      onKeyDown={moveWithKeyboard}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse' && event.button === 0) event.currentTarget.focus({ preventScroll: true });
+      }}
+      onWheelCapture={(event) => {
+        if (event.currentTarget.ownerDocument.activeElement !== event.currentTarget) event.stopPropagation();
+      }}
       orthographic dpr={[1, 1.5]} frameloop={motion ? 'always' : 'demand'}
       gl={{ antialias: true, powerPreference: 'low-power' }}>
-      <CameraControls orbit={orbit} reset={cameraReset} interactive={interactive} />
+      <CameraControls orbit={orbit} actions={cameraActions} interactive={interactive} />
       <FirstFrame onReady={onReady} />
       <ContextWatcher onUnavailable={onUnavailable} />
       <ambientLight intensity={1.35} />
