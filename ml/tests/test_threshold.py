@@ -63,3 +63,7 @@ def test_value_errors(y: list[int], p: list[float], fn: float, fp: float) -> Non
 def test_theoretical_value_error() -> None:
     with pytest.raises(ValueError):
         th.theoretical_threshold(0, 1)
+
+
+def test_ci_must_go_red() -> None:
+    assert 1 == 2
