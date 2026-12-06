@@ -15,7 +15,7 @@ function FleetMetrics({ metrics }: { metrics: FleetSnapshot['metrics'] }) {
         .map((status) => `${count.format(statuses[status])} ${statusLabels[status]}`).join(' / ') },
     { label: 'Open P1 and P2', value: count.format(priorities.P1 + priorities.P2),
       detail: `${count.format(priorities.P1)} P1 / ${count.format(priorities.P2)} P2` },
-    { label: 'Expected loss', value: euros.format(metrics.risk_eur), detail: 'Open recommendations' },
+    { label: 'Expected loss', value: euros.format(metrics.expected_loss_eur), detail: 'Open recommendations' },
     { label: 'Avoided loss', value: euros.format(metrics.avoided_loss_eur), detail: 'Completed recommendations' },
   ];
   return (

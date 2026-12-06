@@ -9,7 +9,7 @@ npm run dev
 
 Open <http://localhost:5173>. Vite's default development mode uses sample data and can run by itself. The Fleet overview changes the status of CNC-03 on the five-second refresh cycle. To connect to FastAPI on port 8000, use `npm run dev -- --mode live`. The built app always uses the live API.
 
-Run `npm run gen:api` with FastAPI running to regenerate TypeScript types from `/openapi.json`. Until the full API contract is available, `npm run gen:api:mock` regenerates types from the checked-in development fixture.
+Run `npm run gen:api` with FastAPI running to regenerate TypeScript types from `/openapi.json`. With the backend OpenAPI snapshot in the checkout, `npm run gen:api:snapshot` regenerates the same types without starting FastAPI.
 
 ```sh
 npm run typecheck
@@ -20,13 +20,13 @@ docker build -t cnc-servis-web .
 
 The nginx image serves the SPA on port 80. Set `API_UPSTREAM` to the backend origin if it differs from `http://api:8000`. The root Compose file wires this up after the backend services are available.
 
-The fleet fixture proposes the payload shapes for `GET /api/v1/analytics/fleet` and `GET /api/v1/machines` from SPEC §3. Confirm these shapes with the live OpenAPI contract in issue #5 before using the dashboard against FastAPI.
+The sample fleet follows the OpenAPI shapes for `GET /api/v1/analytics/fleet` and `GET /api/v1/machines`.
 
 ## Machine detail demo
 
 Open a machine from the fleet or go to `/machines/3`. In the sample dashboard, the detail starts in Normal mode. Choose Overheat and apply it. The sample telemetry responds on the five-second refresh cycle, and the failure probability rises over about one minute. The demo scenario is held in memory while the application tab stays open.
 
-The machine detail fixture also covers the proposed detail, history, scenario and machine-filtered recommendation and work-order responses. Confirm their payloads against the live OpenAPI contract when the backend is available.
+The machine detail fixture covers detail, history, scenario and machine-filtered recommendation and work-order responses.
 
 ## Dispatcher demo
 
@@ -47,7 +47,7 @@ Machine context is optional. The temperature controls use °C and the request us
 
 The **Models & data** screen uses independent requests to `GET /api/v1/analytics/dataset` and `GET /api/v1/models`. The development fixtures retain the observations and scores read by the page from the [dataset export](https://github.com/Mekr0t/cnc-servis/blob/0516e7e2b98d7931b6aae5ad5e927dd9d5f8e819/ml/reports/eda.json) and [training report](https://github.com/Mekr0t/cnc-servis/blob/625579ecd33e7a211226e88209dc578c6582e617/ml/reports/metrics.json). They are only loaded in sample mode; confirm the response shapes with the live API when #18 is available.
 
-The training report evaluates candidates at the comparison threshold and the selected model at the cost-based threshold. If the API supplies a curve for that selected evaluation, the chart marks its operating point. The current report exports only the feature candidate's precision–recall curve, so the chart labels it as the comparison and marks its own threshold instead.
+The training report evaluates candidates at the comparison threshold and the selected model at the cost-based threshold. The report exposes the selected candidate's comparison precision–recall curve. The chart marks the candidate's comparison operating point. The confusion matrix shows the cost-based evaluation.
 
 ## Digital twin demo
 

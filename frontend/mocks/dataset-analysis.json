@@ -58,6 +58,11 @@
     "twf": "#E69F00"
   },
   "speed_torque": {
+    "failures_included": 339,
+    "non_failures_sampled": 1659,
+    "total_rows": 10000,
+    "x": "rotational_speed_rpm",
+    "y": "torque_nm",
     "points": [
       { "failure": 0, "mode": "no_failure", "rpm": 1450.0, "torque": 44.8 },
       { "failure": 0, "mode": "no_failure", "rpm": 1798.0, "torque": 25.5 },
@@ -2149,6 +2154,25 @@
     "rows": 10000,
     "failure_count": 339,
     "failure_rate": 0.0339,
-    "dummy_accuracy": 0.9661
+    "dummy_accuracy": 0.9661,
+    "failure_rate_by_variant": {
+      "H": 0.020937,
+      "L": 0.039167,
+      "M": 0.027694
+    },
+    "failure_without_mode": 9,
+    "mode_counts": {
+      "hdf": 115,
+      "osf": 98,
+      "pwf": 95,
+      "rnf": 1,
+      "twf": 46
+    },
+    "multi_mode_rows": 24,
+    "variant_counts": {
+      "H": 1003,
+      "L": 6000,
+      "M": 2997
+    }
   }
 }

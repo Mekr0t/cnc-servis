@@ -31,11 +31,6 @@ const ranges: RangeSpec[] = [
     hint: 'Service interval ' + TOOL_LIFE_MIN + ' min' },
 ];
 
-const actionLabels: Record<string, string> = {
-  EMERGENCY_STOP: 'Stop the machine', TOOL_REPLACE: 'Replace the tool', COOLING_SERVICE: 'Service the cooling system',
-  DRIVE_INSPECTION: 'Inspect the spindle drive', SPEED_ADJUST: 'Adjust spindle speed', LOAD_REDUCE: 'Reduce cutting load',
-  JOB_RESCHEDULE: 'Reschedule the job', MONITOR: 'Monitor the machine',
-};
 const modeLabels: Record<string, string> = {
   HDF: 'Heat dissipation (HDF)', PWF: 'Power (PWF)', OSF: 'Overstrain (OSF)', TWF: 'Tool wear (TWF)',
 };
@@ -138,7 +133,7 @@ function PredictionResult({ result, input }: { result: WhatIfPrediction; input: 
       {actions.length ? <ul className="what-if-actions">{actions.map((action) => (
         <li key={action.action_code}>
           <div className="what-if-action-title">
-            <h4>{actionLabels[action.action_code] ?? action.action_code}</h4>
+            <h4>{action.action_name}</h4>
             <p className="record-meta">{action.is_primary ? 'Primary' : 'Alternative'} <Priority value={action.priority} /></p>
           </div>
           <p>{action.rationale}</p>

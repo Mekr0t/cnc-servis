@@ -90,10 +90,8 @@ function ModelSection() {
   const confusion = evaluation?.test.confusion;
   const modeTest = report?.modes?.test;
   const modeRows = Object.entries(modeTest?.per_mode ?? {});
-  const selectedCurve = evaluation?.pr_curve;
-  const calibratedCurveAvailable = selectedCurve !== undefined && selectedCurve.recall.length > 1;
-  const curve = calibratedCurveAvailable ? selectedCurve : winner?.pr_curve;
-  const operating = calibratedCurveAvailable ? evaluation?.test : winner?.test;
+  const curve = winner?.pr_curve;
+  const operating = winner?.test;
   const total = confusion ? confusion.tp + confusion.fn + confusion.tn + confusion.fp : 0;
   const noSkill = confusion && total > 0 ? (confusion.tp + confusion.fn) / total : undefined;
 
@@ -123,8 +121,7 @@ function ModelSection() {
         {(evaluation || (curve && operating)) && <div className="models-charts models-evaluation">
           {evaluation && <Confusion evaluation={evaluation} />}
           {curve && operating && <PrecisionRecall curve={curve} operating={operating} baseline={noSkill}
-            evaluation={calibratedCurveAvailable ? 'Selected model at the cost-based operating point.'
-              : 'Selected candidate before deployment calibration, as evaluated in the algorithm comparison.'} />}
+            evaluation="Selected candidate before deployment calibration, as evaluated in the algorithm comparison." />}
         </div>}
         {modeTest && modeRows.length > 0 && <>
           <h3 id="mode-recall-title">Per-mode recall</h3>

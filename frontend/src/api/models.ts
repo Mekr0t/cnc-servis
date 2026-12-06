@@ -70,7 +70,7 @@ function isModels(value: unknown): value is ModelsReport {
   if (threshold !== null && !(record(threshold) && fraction(threshold.value) && typeof threshold.calibration === 'string'
     && finite(threshold.c_fn_eur) && finite(threshold.c_fp_eur) && isScores(threshold.test)
     && threshold.test.threshold === threshold.value && isConfusion(threshold.test.confusion)
-    && (threshold.pr_curve === undefined || isCurve(threshold.pr_curve)))) return false;
+    && (threshold.pr_curve == null || isCurve(threshold.pr_curve)))) return false;
   if (active_model != null && !(record(active_model) && typeof active_model.version === 'string'
     && typeof active_model.algorithm === 'string' && fraction(active_model.threshold))) return false;
   return modes == null || (record(modes) && record(modes.test) && fraction(modes.test.threshold)

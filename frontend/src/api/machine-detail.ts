@@ -85,8 +85,7 @@ export function useMachineWorkOrders(id: number) {
   return useQuery({
     ...polling, queryKey: [...detailKey(id), 'work-orders'],
     queryFn: async ({ signal }) => __MOCK_API__ ? getSampleWorkOrders(id)
-      // SPEC currently defines an unfiltered list. Confirm machine filtering and pagination in #21.
-      : readList(await getJson('/work-orders', signal), isWorkOrder)
+      : readList(await getJson(`/work-orders?machine_id=${id}`, signal), isWorkOrder)
         .filter((row) => row.machine_id === id),
   });
 }

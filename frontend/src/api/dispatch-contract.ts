@@ -3,9 +3,9 @@ import { isRecommendation, isWorkOrder } from './machine-detail-contract';
 
 type Models = components['schemas'];
 
-export type DispatchRecommendation = Models['DispatchRecommendation'];
-export type DispatchWorkOrder = Models['DispatchWorkOrder'];
-export type Technician = Models['DispatchTechnician'];
+export type DispatchRecommendation = Models['RecommendationOut'];
+export type DispatchWorkOrder = Models['WorkOrderOut'];
+export type Technician = Models['TechnicianOut'];
 export type AcceptInput = Models['AcceptRecommendation'];
 export type UpdateOrder = Models['UpdateWorkOrder'];
 export type CompleteInput = Models['CompleteWorkOrder'];
@@ -52,7 +52,7 @@ export function isDispatchRecommendation(value: unknown): value is DispatchRecom
   if (!record(value)) return false;
   const { risk_eur, action_cost_eur, net_benefit_eur, deadline_at, machine_code, decision_note, factors } = value;
   return isRecommendation(value) && finite(risk_eur) && finite(action_cost_eur) && finite(net_benefit_eur)
-    && (deadline_at === null || (typeof deadline_at === 'string' && Number.isFinite(Date.parse(deadline_at))))
+    && typeof deadline_at === 'string' && Number.isFinite(Date.parse(deadline_at))
     && (machine_code === undefined || typeof machine_code === 'string')
     && optionalText(decision_note)
     && (factors === undefined || (record(factors)
