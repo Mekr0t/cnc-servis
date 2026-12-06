@@ -1,0 +1,182 @@
+{
+  "random_state": 42,
+  "model": "random_forest_raw_derived",
+  "method": "shap",
+  "units": "SHAP for class 1 in uncalibrated forest probability (mean over the inner forests of the calibrated model)",
+  "split": "test",
+  "n_test_rows": 2000,
+  "threshold": 0.19,
+  "n_flagged": 73,
+  "top_k": 3,
+  "global_mean_abs_contribution": [
+    {
+      "feature": "power_w",
+      "mean_abs": 0.103
+    },
+    {
+      "feature": "rotational_speed_rpm",
+      "mean_abs": 0.1017
+    },
+    {
+      "feature": "torque_nm",
+      "mean_abs": 0.0799
+    },
+    {
+      "feature": "strain_min_nm",
+      "mean_abs": 0.0681
+    },
+    {
+      "feature": "delta_t_k",
+      "mean_abs": 0.0653
+    },
+    {
+      "feature": "tool_wear_min",
+      "mean_abs": 0.0615
+    },
+    {
+      "feature": "air_temp_k",
+      "mean_abs": 0.0263
+    },
+    {
+      "feature": "process_temp_k",
+      "mean_abs": 0.0171
+    },
+    {
+      "feature": "variant_code",
+      "mean_abs": 0.0091
+    }
+  ],
+  "per_mode": {
+    "TWF": {
+      "n_test_rows": 10,
+      "mean_contribution": {
+        "variant_code": -0.0367,
+        "air_temp_k": -0.036,
+        "process_temp_k": -0.0304,
+        "rotational_speed_rpm": -0.0584,
+        "torque_nm": -0.0613,
+        "tool_wear_min": 0.074,
+        "delta_t_k": -0.0696,
+        "power_w": -0.0904,
+        "strain_min_nm": -0.0154
+      },
+      "ranking": [
+        "tool_wear_min",
+        "strain_min_nm",
+        "process_temp_k",
+        "air_temp_k",
+        "variant_code",
+        "rotational_speed_rpm",
+        "torque_nm",
+        "delta_t_k",
+        "power_w"
+      ],
+      "flagged_top3_share": {
+        "n": 1,
+        "delta_t_k": 0.0,
+        "power_w": 0.0,
+        "strain_min_nm": 1.0
+      }
+    },
+    "HDF": {
+      "n_test_rows": 29,
+      "mean_contribution": {
+        "variant_code": -0.0195,
+        "air_temp_k": 0.0436,
+        "process_temp_k": -0.0074,
+        "rotational_speed_rpm": 0.1808,
+        "torque_nm": 0.0118,
+        "tool_wear_min": -0.0344,
+        "delta_t_k": 0.1726,
+        "power_w": -0.0602,
+        "strain_min_nm": -0.0527
+      },
+      "ranking": [
+        "rotational_speed_rpm",
+        "delta_t_k",
+        "air_temp_k",
+        "torque_nm",
+        "process_temp_k",
+        "variant_code",
+        "tool_wear_min",
+        "strain_min_nm",
+        "power_w"
+      ],
+      "flagged_top3_share": {
+        "n": 28,
+        "delta_t_k": 0.9643,
+        "power_w": 0.0357,
+        "strain_min_nm": 0.0
+      }
+    },
+    "PWF": {
+      "n_test_rows": 13,
+      "mean_contribution": {
+        "variant_code": -0.0084,
+        "air_temp_k": -0.0194,
+        "process_temp_k": -0.0165,
+        "rotational_speed_rpm": 0.0718,
+        "torque_nm": 0.1867,
+        "tool_wear_min": -0.0247,
+        "delta_t_k": -0.054,
+        "power_w": 0.2396,
+        "strain_min_nm": -0.0546
+      },
+      "ranking": [
+        "power_w",
+        "torque_nm",
+        "rotational_speed_rpm",
+        "variant_code",
+        "process_temp_k",
+        "air_temp_k",
+        "tool_wear_min",
+        "delta_t_k",
+        "strain_min_nm"
+      ],
+      "flagged_top3_share": {
+        "n": 13,
+        "delta_t_k": 0.0,
+        "power_w": 1.0,
+        "strain_min_nm": 0.0
+      }
+    },
+    "OSF": {
+      "n_test_rows": 16,
+      "mean_contribution": {
+        "variant_code": -0.0076,
+        "air_temp_k": -0.0447,
+        "process_temp_k": -0.0437,
+        "rotational_speed_rpm": 0.032,
+        "torque_nm": 0.0613,
+        "tool_wear_min": 0.0698,
+        "delta_t_k": -0.061,
+        "power_w": -0.0079,
+        "strain_min_nm": 0.2293
+      },
+      "ranking": [
+        "strain_min_nm",
+        "tool_wear_min",
+        "torque_nm",
+        "rotational_speed_rpm",
+        "variant_code",
+        "power_w",
+        "process_temp_k",
+        "air_temp_k",
+        "delta_t_k"
+      ],
+      "flagged_top3_share": {
+        "n": 16,
+        "delta_t_k": 0.0,
+        "power_w": 0.0,
+        "strain_min_nm": 1.0
+      }
+    }
+  },
+  "flagged_top3_share_overall": {
+    "n": 73,
+    "delta_t_k": 0.411,
+    "power_w": 0.1781,
+    "strain_min_nm": 0.2603
+  },
+  "note": "Mode labels group the report only; they are never model features."
+}

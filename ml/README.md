@@ -9,7 +9,8 @@ ml/
 │   ├── clean.py        # data/raw → data/processed + reports/cleaning.json
 │   ├── eda.py          # 2 required visualizations → reports/figures + reports/eda.json
 │   ├── train.py        # model comparison, threshold, export to artifacts/current
-│   └── evaluate.py     # metrics, confusion matrices, PR curves → reports/metrics.json
+│   ├── evaluate.py     # metrics, confusion matrices, PR curves → reports/metrics.json
+│   └── explain_check.py # SHAP check of the winner → reports/shap.json
 ├── artifacts/current/  # model_binary.joblib, model_modes.joblib, metadata.json (committed)
 └── reports/            # metrics.json, eda.json, cleaning.json, figures/*.png
 ```
@@ -93,6 +94,22 @@ What is exported (`export.py`; all numbers in `metadata.json` are copied from th
 Sizes from a full run into a temporary directory (Python 3.12, scikit-learn 1.7.2): `model_binary.joblib` about 2.4 MB (isotonic-calibrated random forest), `model_modes.joblib` about 0.23 MB, `metadata.json` about 1.5 kB; about 2.6 MB in total (the exact byte counts vary slightly from run to run and are recorded in `metadata.json` `files`), well under 20 MB. The metrics from that run are identical to the committed `reports/metrics.json`.
 
 The API-side loader is `backend/app/ml/registry.py` (`load_model_bundle(model_dir)`); registering the model in the DB and `/health` are part of ARCH-06.
+
+## Explainability (`explain_check.py`, AI-09)
+
+The API computes `top_factors` with `backend/app/ml/explain.py` (SHAP `TreeExplainer`, built once per model; details and fallback in SPEC section 4.6). `ml/src/explain_check.py` checks that SHAP surfaces the derived features: it refits the winner of `reports/metrics.json` (same split, `random_state=42`, parameters and calibration decision from the report), explains the test split and writes `reports/shap.json` and `reports/figures/09_shap_importance.png`. Mode labels (`twf`, `hdf`, `pwf`, `osf`) only group the report; they are never features.
+
+```bash
+PYTHONPATH=backend python ml/src/explain_check.py     # needs data/processed and reports/metrics.json
+```
+
+Contributions are in the uncalibrated forest probability space (mean over the 5 inner forests of the calibrated model). Results on the 2,000 test rows (from `shap.json`):
+
+- **Global mean |SHAP|:** power_w 0.1030, rotational_speed_rpm 0.1017, torque_nm 0.0799, strain_min_nm 0.0681, delta_t_k 0.0653, tool_wear_min 0.0615, air_temp_k 0.0263, process_temp_k 0.0171, variant_code 0.0091.
+- **Per mode (mean SHAP among true failures of that mode, top feature):** HDF rotational_speed_rpm 0.1808 then delta_t_k 0.1726; PWF power_w 0.2396 then torque_nm 0.1867; OSF strain_min_nm 0.2293; TWF tool_wear_min 0.0740 (only 10 rows, and the model hardly detects TWF, see above).
+- **Share of flagged test rows (73 rows with probability at or above the threshold 0.19) whose top 3 contain the feature:** delta_t_k 0.411, power_w 0.1781, strain_min_nm 0.2603 overall. By true mode: HDF rows contain delta_t_k in 0.9643 (28 flagged rows), PWF rows power_w in 1.0 (13 rows), OSF rows strain_min_nm in 1.0 (16 rows); TWF has a single flagged row.
+
+So each derived feature is the leading explanation of the failure mode it encodes (delta_t_k for HDF, power_w for PWF, strain_min_nm for OSF).
 
 ## Notes and rules
 
