@@ -23,3 +23,7 @@ A quick check showed that Random Forest captures almost all HDF, PWF and OSF fai
 
 - The decision logic can be explained, tested (scenarios S1–S6) and defended.
 - The parameters (prices, effectiveness) are estimates by the domain expert. We state this in the documentation and show how they would be calibrated from real service records.
+
+## Note (2026-12-06): final training results
+
+This note does not change the decision; the context above records the pre-training quick check as it was. The final results in `ml/reports/metrics.json` confirm it. The deployed model (Random Forest on raw + derived features, cost-based threshold 0.19) has a TWF recall of 0.1 on the test set (10 TWF rows), against 0.9655 for HDF and 1.0 for both PWF and OSF. The dedicated failure-mode model has a TWF recall of 0.0 both out-of-fold on the training set (36 rows) and on the test set (10 rows). The conclusion still holds: TWF is handled by the domain tool-life rule (decision point 2).
