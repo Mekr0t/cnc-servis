@@ -43,7 +43,7 @@ docker compose up --build                              # the whole demo: http://
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build   # dev: db + api (reload); --profile sim adds the simulator
 cd frontend && npm install && npm run dev              # FE dev server :5173 (proxy /api → :8000)
 npm run gen:api                                        # TS types from http://localhost:8000/openapi.json
-docker compose exec api pytest                         # backend tests
+docker compose exec api pytest                         # backend tests (own DB <name>_test, created on first run)
 docker compose exec api ruff check . && docker compose exec api ruff format --check .
 docker compose exec api alembic revision --autogenerate -m "description"   # new migration
 docker compose --profile train run --rm trainer        # retrain the model → ml/artifacts/current/
