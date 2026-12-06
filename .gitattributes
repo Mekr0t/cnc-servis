@@ -14,3 +14,6 @@ Dockerfile  text eol=lf
 *.joblib  binary
 *.parquet binary
 *.ipynb   text eol=lf
+
+# Raw dataset is stored byte-for-byte as downloaded (CRLF + BOM); never normalize it
+data/raw/** -text
