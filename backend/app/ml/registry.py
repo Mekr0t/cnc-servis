@@ -15,6 +15,7 @@ from typing import Any
 import joblib
 import sklearn
 
+from app.ml.explain import build_explainer
 from app.ml.inference import MODE_LABELS
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,9 @@ class ModelBundle:
     # Training min/max of the raw inputs (what-if slider bounds); None for
     # metadata written before the field existed.
     input_ranges: dict[str, Any] | None = None
+    # SHAP explainer of the binary model, built once at load (SPEC 4.6); None if
+    # it could not be built, then top_factors stay null.
+    explainer: Any | None = None
 
 
 def _require(meta: dict[str, Any], path: str) -> Any:
@@ -104,6 +108,15 @@ def _load_model(path: Path) -> Any:
         raise ValueError(f"could not load {path.name}: {e}") from e
 
 
+def _build_explainer(model: Any, features: list[str]) -> Any | None:
+    """The explainer of the binary model; loading never fails because of it."""
+    try:
+        return build_explainer(model, features)
+    except Exception:
+        logger.warning("could not build the explainer: top_factors off", exc_info=True)
+        return None
+
+
 def load_model_bundle(model_dir: Path) -> ModelBundle:
     """Load both models and metadata.json from ``model_dir`` and validate them."""
     model_dir = Path(model_dir)
@@ -133,6 +146,7 @@ def load_model_bundle(model_dir: Path) -> ModelBundle:
     _check_model_features(binary, meta["binary"]["features"], "binary")
     _check_model_features(modes, meta["modes"]["features"], "modes")
     return ModelBundle(
+        explainer=_build_explainer(binary, list(meta["binary"]["features"])),
         version=meta["version"],
         binary=binary,
         modes=modes,

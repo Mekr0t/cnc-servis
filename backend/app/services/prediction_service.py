@@ -11,6 +11,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.ml.explain import top_factors
 from app.ml.features import build_features, derive
 from app.ml.inference import failure_probability, mode_probabilities
 from app.ml.registry import ModelBundle
@@ -43,6 +44,7 @@ class ModelOutput:
     is_failure_predicted: bool
     mode_probabilities: dict[str, float]
     derived: dict[str, float]
+    top_factors: list[dict[str, Any]] | None = None
 
 
 def run_models(
@@ -53,12 +55,17 @@ def run_models(
     x = build_features(pd.DataFrame([row]))
     p = failure_probability(bundle.binary, x[bundle.binary_features])[0]
     modes = mode_probabilities(bundle.modes, x[bundle.mode_features])[0]
+    predicted = p >= bundle.threshold
+    factors = None
+    if predicted and bundle.explainer is not None:  # SPEC §4.6: only above threshold
+        factors = top_factors(bundle.explainer, x[bundle.binary_features])[0]
     return ModelOutput(
         failure_probability=p,
         threshold=bundle.threshold,
-        is_failure_predicted=p >= bundle.threshold,
+        is_failure_predicted=predicted,
         mode_probabilities=modes,
         derived=derive(row),
+        top_factors=factors,
     )
 
 
@@ -135,7 +142,7 @@ def ingest_reading(
         is_failure_predicted=out.is_failure_predicted,
         mode_probabilities=out.mode_probabilities,
         derived=out.derived,
-        top_factors=None,  # SHAP: SPEC §4.6 (should)
+        top_factors=out.top_factors,
     )
     db.add(pred)
     db.flush()
@@ -180,7 +187,7 @@ def what_if(
         is_failure_predicted=out.is_failure_predicted,
         mode_probabilities=out.mode_probabilities,
         derived=out.derived,
-        top_factors=None,
+        top_factors=out.top_factors,
         priority=result.priority if result.recommendations else None,
         recommendations=[
             WhatIfRecommendation.model_validate(r, from_attributes=True)

@@ -307,7 +307,7 @@ ml/reports/
 
 ### 4.6 Explainability *(should)*
 
-SHAP `TreeExplainer` over the binary model → `top_factors` (the 3 features with the largest positive contribution). Computed only when `p ≥ threshold` and for `/predict`, not for every simulated reading. Fallback: global feature importance from the model.
+SHAP `TreeExplainer` over the binary model → `top_factors` (the 3 features with the largest positive contribution). Computed only when `p ≥ threshold`, in `prediction_service.run_models`, so both `POST /predict` (what-if) and reading ingest get it; ingest stores it in `predictions.top_factors` (shown by the predictions list and the machine detail). Below the threshold it stays `null`. The explainer lives on `ModelBundle.explainer`, built once in `load_model_bundle`; if it cannot be built the field stays `null` and loading still succeeds. Fallback: global feature importance from the model.
 
 Implementation: `backend/app/ml/explain.py` (`build_explainer(model, features)`, `top_factors(explainer, x, k=3)`).
 
