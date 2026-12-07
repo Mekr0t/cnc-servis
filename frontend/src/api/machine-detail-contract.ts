@@ -45,7 +45,9 @@ function fraction(value: unknown): boolean {
 export function isDetail(value: unknown): value is MachineDetail {
   return record(value) && id(value.id) && typeof value.code === 'string'
     && typeof value.customer_name === 'string' && oneOf(value.status, machineStatuses)
-    && isScenario(value.sim_scenario);
+    && isScenario(value.sim_scenario)
+    && (value.tool_change_seq === undefined || (finite(value.tool_change_seq)
+      && Number.isSafeInteger(value.tool_change_seq) && value.tool_change_seq >= 0));
 }
 
 export function isReading(value: unknown): value is Reading {
