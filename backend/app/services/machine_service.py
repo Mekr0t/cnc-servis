@@ -11,15 +11,28 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models import Machine, Prediction, Recommendation, SensorReading
 from app.schemas.machines import MachineDetail, MachineSummary, UpdateMachine
-from app.seed.data import HOURLY_DOWNTIME_COST_EUR
-from app.services.errors import NotFoundError
+from app.services.errors import ConflictError, NotFoundError
 from app.services.recommendation_service import OPEN
 
+ARCHIVED = "machine_archived"
 
-def get(db: Session, machine_id: int) -> Machine:
-    machine = db.get(Machine, machine_id)
+
+def get(db: Session, machine_id: int, *, lock: bool = False) -> Machine:
+    """The machine or 404. ``lock`` holds the row until the commit, so that
+    archiving, readings and work orders of one machine do not interleave."""
+    machine = db.get(
+        Machine, machine_id, with_for_update=lock or None, populate_existing=lock
+    )
     if machine is None:
         raise NotFoundError(f"Machine {machine_id} not found")
+    return machine
+
+
+def get_active(db: Session, machine_id: int, *, lock: bool = False) -> Machine:
+    """Like ``get``, but an archived machine is 409 ``machine_archived``."""
+    machine = get(db, machine_id, lock=lock)
+    if machine.archived_at is not None:
+        raise ConflictError(ARCHIVED)
     return machine
 
 
@@ -93,6 +106,7 @@ def list_summaries(db: Session, limit: int, offset: int) -> list[MachineSummary]
     machines = db.scalars(
         select(Machine)
         .options(joinedload(Machine.customer))
+        .where(Machine.archived_at.is_(None))
         .order_by(Machine.code)
         .limit(limit)
         .offset(offset)
@@ -108,11 +122,7 @@ def detail(db: Session, machine_id: int) -> MachineDetail:
 def update(db: Session, machine_id: int, body: UpdateMachine) -> MachineDetail:
     """Demo control. Changing the criticality also sets the hourly downtime cost
     of that criticality (SPEC §5.3)."""
-    machine = get(db, machine_id)
-    changes = body.model_dump(exclude_unset=True, exclude_none=True)
-    for field, value in changes.items():
-        setattr(machine, field, value)
-    if "criticality" in changes:
-        machine.hourly_downtime_cost_eur = HOURLY_DOWNTIME_COST_EUR[machine.criticality]
+    machine = get_active(db, machine_id, lock=True)
+    machine.sim_scenario = body.sim_scenario
     db.commit()
     return detail(db, machine_id)

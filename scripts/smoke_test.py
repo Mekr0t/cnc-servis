@@ -15,6 +15,9 @@ or against any deployment (Azure included):
 
     python scripts/smoke_test.py --api https://<host>/api/v1
 
+Where sign-in is on (SPEC §3), add ``--user NAME`` and set the environment
+variables ``SMOKE_PASSWORD`` and ``SIMULATOR_TOKEN``.
+
 It changes data (one scenario, one recommendation, one work order): run it on
 a demo database, not on one you care about. Exit code 0 = every check passed.
 """
@@ -22,7 +25,9 @@ a demo database, not on one you care about. Exit code 0 = every check passed.
 from __future__ import annotations
 
 import argparse
+import http.cookiejar
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -47,6 +52,15 @@ SCENARIO = "overheat"
 class Api:
     def __init__(self, base: str) -> None:
         self.base = base.rstrip("/")
+        self.headers = {"Content-Type": "application/json"}
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+        )
+
+    def sign_in(self, username: str, password: str) -> None:
+        body = {"username": username, "password": password}
+        session = self.ok("POST", "/auth/login", body)
+        self.headers["X-CSRF-Token"] = session["csrf_token"]
 
     def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         data = None if body is None else json.dumps(body).encode()
@@ -54,10 +68,10 @@ class Api:
             self.base + path,
             data=data,
             method=method,
-            headers={"Content-Type": "application/json"},
+            headers=self.headers,
         )
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with self.opener.open(req, timeout=30) as r:
                 return r.status, json.loads(r.read() or b"null")
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read() or b"null")
@@ -88,7 +102,9 @@ def wait_for(what: str, timeout: float, probe: Any, every: float = 2.0) -> Any:
         time.sleep(every)
 
 
-def run(api: Api, timeout: float, simulator: bool) -> None:
+def run(
+    api: Api, gateway: Api, timeout: float, simulator: bool, user: str | None
+) -> None:
     start = time.monotonic()
 
     def step(text: str) -> None:
@@ -100,6 +116,12 @@ def run(api: Api, timeout: float, simulator: bool) -> None:
 
     health = wait_for("/health with a loaded model", timeout, healthy)
     step(f"health: db {health['db']}, model {health['model_version']}")
+
+    if user:
+        api.ok("GET", "/machines", status=401)
+        api.sign_in(user, os.environ["SMOKE_PASSWORD"])
+        gateway.headers["Authorization"] = f"Bearer {os.environ['SIMULATOR_TOKEN']}"
+        step(f"sign-in: anonymous refused, signed in as {user}")
 
     machines = {m["code"]: m for m in api.ok("GET", "/machines")}
     if len(machines) != 6:
@@ -129,7 +151,7 @@ def run(api: Api, timeout: float, simulator: bool) -> None:
 
     # A gateway reading of a clear failure: ingest -> prediction -> engine.
     gw = machines[GATEWAY_MACHINE]
-    body = api.ok("POST", f"/machines/{gw['id']}/readings", HDF_READING, 201)
+    body = gateway.ok("POST", f"/machines/{gw['id']}/readings", HDF_READING, 201)
     pred, recos = body["prediction"], body["recommendations"]
     if not recos or not all(r["rationale"] and r["factors"] for r in recos):
         raise Failed(f"a failure reading gave no explained recommendation: {body}")
@@ -163,7 +185,7 @@ def run(api: Api, timeout: float, simulator: bool) -> None:
         )
     else:
         sc, reco = gw, None
-        body = api.ok("POST", f"/machines/{gw['id']}/readings", HDF_READING, 201)
+        body = gateway.ok("POST", f"/machines/{gw['id']}/readings", HDF_READING, 201)
         reco = body["recommendations"][0]
 
     # Demo step 4: accept -> work order -> complete -> the machine is ok.
@@ -206,9 +228,16 @@ def main() -> int:
         action="store_true",
         help="the stack runs without the simulator",
     )
+    p.add_argument("--user", help="sign in as this user (SMOKE_PASSWORD)")
     args = p.parse_args()
     try:
-        run(Api(args.api), args.timeout, simulator=not args.no_simulator)
+        run(
+            Api(args.api),
+            Api(args.api),
+            args.timeout,
+            simulator=not args.no_simulator,
+            user=args.user,
+        )
     except Failed as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         return 1

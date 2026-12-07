@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models import (
     ActionCatalog,
-    Machine,
     MachineEvent,
     Recommendation,
     Technician,
@@ -35,7 +34,7 @@ from app.schemas.work_orders import (
     WorkOrderOut,
     WorkOrderStatus,
 )
-from app.services import recommendation_service
+from app.services import machine_service, recommendation_service
 from app.services.errors import ConflictError, NotFoundError
 
 # Work order kind of an accepted recommendation, by the action type.
@@ -60,7 +59,7 @@ def _get[T](
 ) -> T:
     """The row or 404. ``lock`` holds it until the commit (SELECT FOR UPDATE):
     a concurrent request waits and then sees the changed status."""
-    row = db.get(model, key, with_for_update=lock or None)
+    row = db.get(model, key, with_for_update=lock or None, populate_existing=lock)
     if row is None:
         raise NotFoundError(f"{label} {key} not found")
     return row
@@ -133,6 +132,9 @@ def accept(
     db: Session, recommendation_id: int, body: AcceptRecommendation
 ) -> WorkOrderOut:
     """The recommendation moves to `accepted` and gets a work order."""
+    # Lock the machine before the recommendation, as archiving does.
+    reco = _get(db, Recommendation, recommendation_id, "Recommendation")
+    machine_service.get_active(db, reco.machine_id, lock=True)
     reco = _proposed(db, recommendation_id)
     _check_technician(db, body.technician_id)
     now = _now()
@@ -199,7 +201,7 @@ def list_work_orders(
 
 def create(db: Session, body: CreateWorkOrder) -> WorkOrderOut:
     """A manual work order (without a recommendation)."""
-    machine = _get(db, Machine, body.machine_id, "Machine")
+    machine = machine_service.get_active(db, body.machine_id, lock=True)
     _get(db, ActionCatalog, body.action_code, "Action")
     _check_technician(db, body.technician_id)
     wo = WorkOrder(
@@ -327,7 +329,7 @@ def record_failure(db: Session, machine_id: int, mode: str) -> MachineEvent:
 
     A machine that is already offline gets no second work order (409).
     """
-    machine = _get(db, Machine, machine_id, "Machine", lock=True)
+    machine = machine_service.get_active(db, machine_id, lock=True)
     if machine.status == MachineStatus.offline:
         raise ConflictError(f"Machine {machine_id} is already offline")
     now = _now()

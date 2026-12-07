@@ -49,6 +49,8 @@ docker compose exec api python /tmp/smoke_test.py            # --no-simulator, -
 python scripts/smoke_test.py --api https://<host>/api/v1      # any deployment, e.g. Azure
 ```
 
+Where sign-in is on (SPEC §3), as on Azure, add `--user NAME` and set the environment variables `SMOKE_PASSWORD` (of that user) and `SIMULATOR_TOKEN`. The API accepts readings only from the simulator.
+
 It changes the demo data (one scenario, one recommendation, one work order).
 
-The CI job `e2e` runs it after a clean checkout, `cp .env.example .env` and `docker compose up --build`. That is the hand-in check.
+The CI job `e2e` runs it after a clean checkout, `cp .env.example .env` and `docker compose up --build`. That is the hand-in check. Then it repeats the test with sign-in on.
