@@ -30,7 +30,8 @@
   },
   "files": {
     "model_binary.joblib": 2401067,
-    "model_modes.joblib": 230291
+    "model_modes.joblib": 230291,
+    "model_rul.joblib": 307783
   },
   "input_ranges": {
     "columns": {
@@ -91,6 +92,29 @@
       },
       "top_mode_accuracy": 0.9688
     }
+  },
+  "rul": {
+    "algorithm": "RandomForestRegressor",
+    "features": [
+      "variant_code",
+      "air_temp_k",
+      "process_temp_k",
+      "rotational_speed_rpm",
+      "torque_nm",
+      "tool_wear_min",
+      "delta_t_k",
+      "power_w",
+      "strain_min_nm"
+    ],
+    "metrics": {
+      "cv_mae_min": 8.6367,
+      "mae_min": 7.1732,
+      "rmse_min": 8.2625
+    },
+    "sklearn_version": "1.7.2",
+    "target": "rul_min = tool wear at the last row of the row's segment - current tool wear",
+    "trained_at": "2026-12-07T20:31:01Z",
+    "xgboost_version": "3.0.5"
   },
   "sklearn_version": "1.7.2",
   "trained_at": "2026-12-06T12:58:46Z",
