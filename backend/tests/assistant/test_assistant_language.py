@@ -1,4 +1,4 @@
-"""detect_language: the answer language is decided in code."""
+"""detect_language: the answer language is decided in code, English or Slovak only."""
 
 from __future__ import annotations
 
@@ -12,7 +12,11 @@ from app.services.assistant.language import detect_language
     [
         "Ktorý stroj má najvyššie riziko?",
         "Aký je stav stroja CNC-03?",
-        "aky je stav stroja",
+        "aky je stav stroja CNC-03",
+        "preco je CNC-02 cerveny",
+        "kolko strojov je offline",
+        "Čo mám robiť s CNC-04?",
+        "Ake su otvorene odporucania?",
         "preco je porucha pravdepodobna",
         "Kolko mam otvorenych zakaziek?",
         "ahoj",
@@ -28,17 +32,25 @@ def test_slovak(text: str) -> None:
     [
         "Which machine has the highest risk?",
         "What is the status of CNC-03?",
-        "",
-        "Welche Maschine hat das höchste Risiko",  # another language -> English
+        "Quel est l'état de la machine?",  # French
+        "¿Cuál es el estado de la máquina?",  # Spanish
+        "Qual é o estado da máquina?",  # Portuguese
         "Qual máquina tem maior risco",
+        "Wie ist der Zustand der Maschine?",  # German
+        "Welche Maschine hat das höchste Risiko",
+        "Sì, qual è il rischio?",  # Italian
+        "si la máquina falla, qué hago?",
+        "CNC-03?",
+        "",
+        "   ",
     ],
 )
 def test_english_and_other_languages(text: str) -> None:
-    result = detect_language(text)
-    # German "ö" and Portuguese "á" are not Slovak diacritics except "á"
-    if "á" in text:
-        pytest.skip("shared diacritic, documented limitation")
-    assert result == "en"
+    assert detect_language(text) == "en"
+
+
+def test_shared_acute_vowels_alone_are_not_slovak() -> None:
+    assert detect_language("á é í ó ú ý") == "en"
 
 
 def test_whole_words_only() -> None:

@@ -13,7 +13,7 @@ Dispatchers want to ask the system in plain words ("which machine is most at ris
 1. **Provider:** Groq through its OpenAI-compatible `chat/completions` API (default model `llama-3.3-70b-versatile`, free tier), called with `httpx`, no new dependency. Base URL, model and timeout are settings.
 2. **Context injection instead of tool calling:** per question the backend builds one JSON snapshot of the system from the existing services and puts it into the system prompt; one LLM call, no tool loop, no RAG, no vector store. The snapshot is a pure function (`build_context`), so it is unit tested without a DB or an LLM.
 3. **Read-only by construction:** the LLM has no tools and the endpoint writes nothing; conversations are not stored (the client sends the history).
-4. **The code decides what the LLM must not:** the answer language (heuristic on the last user message), unit conversions (°C and % are put into the snapshot) and the model baseline (the dummy accuracy always sits next to the accuracy).
+4. **The code decides what the LLM must not:** the answer language (English or Slovak only; a deterministic heuristic on the last user message that needs Slovak-specific letters or words, so other languages fall back to English, see SPEC §8.2), unit conversions (°C and % are put into the snapshot) and the model baseline (the dummy accuracy always sits next to the accuracy).
 5. **The key lives only on the backend** (`GROQ_API_KEY`, Container Apps secret on Azure); without it the endpoint answers 503 and the rest of the system is unaffected.
 
 ## Alternatives considered

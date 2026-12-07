@@ -126,3 +126,63 @@ def test_404_unknown_machine(
     assert r.status_code == 404
     assert "detail" in r.json()
     assert groq == []
+
+
+SECRET_KEY = "gsk-secret-test-key"
+
+
+def _post_with_failing_groq(
+    client: TestClient, tmp_path: Any, handler: Any
+) -> httpx.Response:
+    """POST a question while Groq is replaced by `handler`."""
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        groq_api_key=SECRET_KEY, reports_dir=tmp_path
+    )
+    app.dependency_overrides[get_http_client] = lambda: http
+    try:
+        return client.post(URL, json=ask())
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+        app.dependency_overrides.pop(get_http_client, None)
+        http.close()
+
+
+def test_429_when_groq_is_rate_limited(
+    client: TestClient, machine: Machine, tmp_path: Any
+) -> None:
+    r = _post_with_failing_groq(
+        client, tmp_path, lambda request: httpx.Response(429, json={"error": "slow"})
+    )
+
+    assert r.status_code == 429
+    body = r.json()
+    assert set(body) == {"detail"} and body["detail"]
+    assert SECRET_KEY not in r.text
+
+
+def test_502_when_groq_fails(
+    client: TestClient, machine: Machine, tmp_path: Any
+) -> None:
+    r = _post_with_failing_groq(
+        client, tmp_path, lambda request: httpx.Response(500, text="boom")
+    )
+
+    assert r.status_code == 502
+    body = r.json()
+    assert set(body) == {"detail"} and body["detail"]
+    assert SECRET_KEY not in r.text
+
+
+def test_502_when_groq_times_out(
+    client: TestClient, machine: Machine, tmp_path: Any
+) -> None:
+    def timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    r = _post_with_failing_groq(client, tmp_path, timeout)
+
+    assert r.status_code == 502
+    body = r.json()
+    assert set(body) == {"detail"} and body["detail"]
+    assert SECRET_KEY not in r.text
