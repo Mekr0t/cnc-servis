@@ -1,0 +1,3 @@
+# Training-only dependencies (trainer image): cleaning, EDA figures, reports.
+pyarrow==21.0.0
+matplotlib==3.10.6
