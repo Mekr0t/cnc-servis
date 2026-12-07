@@ -22,8 +22,8 @@
 CNC Servis odhaduje pravdepodobnosť poruchy CNC frézy z prevádzkových meraní.
 Na syntetických dátach AI4I 2020 porovnávame predikčné modely a na príklade
 prehrievania ukazujeme, ako môže dispečer vybrať zásah podľa očakávanej
-straty, ceny opravy a dĺžky odstávky. Predikcie vysvetľujeme a systém beží
-v Azure.
+straty, ceny opravy a dĺžky odstávky. Predikcie vysvetľujeme a systém je
+nasadený v Azure.
 \end{abstract}
 
 \section{Kto rozhoduje a podľa čoho}
@@ -128,7 +128,7 @@ aj keď by samotný ekonomický výpočet výmenu nevybral.
 
 \subsection*{Prečo model hlási poruchu}
 Dispečer pri výstrahe uvidí tri faktory, ktoré k predikcii prispeli najviac
-(metóda SHAP \cite{shap}). Počítajú sa len pri predikcii nad prahom 0,19.
+(metóda SHAP \cite{shap}). Počítajú sa len pri predikcii na úrovni prahu 0,19 alebo nad ním.
 Ide o relatívny vplyv vstupov, nie o percentá pravdepodobnosti, a nie o dôkaz
 fyzickej príčiny. Overili sme, či vysvetlenia zodpovedajú pravidlám, podľa
 ktorých sa dáta tvorili, hoci model tie pravidlá ani typy porúch nepozná.
@@ -143,7 +143,7 @@ Typ poruchy & Očakávaný faktor & Medzi tromi faktormi \\
 HDF & rozdiel teplôt & 27 z 28 označených \\
 PWF & výkon & 13 z 13 \\
 OSF & súčin momentu a opotrebenia & 16 z 16 \\
-TWF & opotrebenie nástroja & označené len 1 z 10 \\
+TWF & opotrebenie nástroja & --- (nad prahom len 1 z 10) \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -172,7 +172,7 @@ aj jednovetové zdôvodnenie, ktoré dispečer číta pri rozhodovaní.
 \small
 \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xrrrr>{\raggedright\arraybackslash}X@{}}
 \toprule
-Typ & Zásah & Mater. (€) & Práca (h) & Odst. (h) & Spom. (h) & Kedy sa ponúka \\
+Typ & Zásah & Diely (€) & Práca (h) & Odst. (h) & Spomal. (h) & Kedy sa ponúka \\
 \midrule
 okamžitý & Okamžité odstavenie a servisný zásah & 0 & 3 & 3 & 0 & len pri P1 \\
 preventívny & Výmena nástroja (frézy) & 120 & 0,5 & 0,5 & 0 & opotrebovanie $\geq 60$ min \\
@@ -184,7 +184,7 @@ plánovanie & Presun náročnej zákazky na iný stroj & 50 & 0 & 0 & 0,3 & opot
 sledovanie & Zvýšené sledovanie a kontrola pri najbližšej odstávke & 10 & 0,2 & 0 & 0 & ak nič iné nevyhovuje \\
 \bottomrule
 \end{tabularx}
-\par\small Odst. je odstávka stroja, Spom. spomalenie výroby vyjadrené
+\par\small Odst. je odstávka stroja, Spomal. spomalenie výroby vyjadrené
 v hodinách ekvivalentnej odstávky.
 \end{center}
 
@@ -259,8 +259,8 @@ strojov a je kalibrovaný podľa AI4I: pri bežnej prevádzke vychádza stredný
 rozdiel teplôt 10,091~K oproti 10,001~K v dátach a korelácia otáčok
 a momentu $-0{,}893$ oproti $-0{,}875$ \cite{sim}. Scenáre prehrievania,
 preťaženia, výkonu a opotrebenia posúvajú stroj do poruchového stavu.
-Simulovaná porucha stroj prepne do stavu offline a vznikne príkaz s prioritou
-P1. Dokončené odporúčania sa započítajú do ukazovateľa flotily
+Pri zapnutých simulovaných poruchách (voliteľné nastavenie) porucha prepne
+stroj do stavu offline a vznikne príkaz s prioritou P1. Dokončené odporúčania sa započítajú do ukazovateľa flotily
 \emph{odvrátená strata}.
 
 \textbf{AI asistent.} Panel v aplikácii odpovedá na otázky o živom systéme,
