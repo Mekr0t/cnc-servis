@@ -78,6 +78,33 @@ def test_answer_with_the_live_snapshot(
     assert user == {"role": "user", "content": "Which machine is at risk?"}
 
 
+def test_answer_is_normalized(
+    client: TestClient, machine: Machine, tmp_path: Any
+) -> None:
+    """chat() applies normalize_answer: a non-breaking hyphen becomes '-'."""
+    content = "CNC‑02 is at risk."
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        message = {"message": {"content": content}}
+        return httpx.Response(200, json={"model": "fake-llm", "choices": [message]})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        groq_api_key="test-key", reports_dir=tmp_path
+    )
+    app.dependency_overrides[get_http_client] = lambda: http
+    try:
+        r = client.post(URL, json=ask())
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+        app.dependency_overrides.pop(get_http_client, None)
+        http.close()
+
+    assert "‑" in content
+    assert r.status_code == 200, r.text
+    assert r.json()["answer"] == "CNC-02 is at risk."
+
+
 def test_history_is_forwarded(
     client: TestClient, machine: Machine, groq: list[dict[str, Any]]
 ) -> None:

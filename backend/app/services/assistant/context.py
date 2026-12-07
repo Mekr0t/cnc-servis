@@ -2,24 +2,84 @@
 
 A pure function (no DB, HTTP or clock; ``now`` is a parameter), like the
 prescriptive engine. Numbers are copied from the inputs; the only additions are
-the conversions the LLM must not do itself: Kelvin to °C and probability to percent.
+the conversions the LLM must not do itself: Kelvin to °C, probability to percent,
+the temperature difference and the hours until a deadline.
+
+Compact on purpose: the free Groq tier allows only 8,000 tokens a minute and the
+snapshot is sent with every question. Repeated records (machines,
+recommendations, work orders) are therefore tables of ``columns`` + ``rows``
+instead of lists of objects that repeat every key, and times are UTC minutes.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from app.schemas.analytics import FleetKpis
 from app.schemas.machines import MachineDetail, MachineSummary
 from app.schemas.ml_models import ModelsReport
-from app.schemas.recommendations import RecommendationOut
+from app.schemas.recommendations import RecommendationOut, RecommendationStatus
 from app.schemas.work_orders import WorkOrderOut, WorkOrderStatus
 
 MAX_RECOMMENDATIONS = 30
 MAX_OPEN_WORK_ORDERS = 20
 MAX_RECENT_CLOSED_WORK_ORDERS = 5
+
+UNITS = "*_c °C, delta_t_k K, *_eur €, *_pct %, *_h h, metrics 0-1, UTC"
+
+# Left out of a machine: the name, the simulator scenario (a demo control the
+# assistant must not know about), the reading time, Kelvin temperatures, raw
+# probabilities and whether a failure is predicted (p_fail_pct >= threshold_pct
+# of the model). Its primary recommendation is an open recommendation, so the
+# row points to it by id instead of repeating its action, priority and deadline.
+# The rows are grouped by customer, so each customer name is given once.
+MACHINE_COLUMNS = (
+    "code",
+    "criticality",
+    "variant",
+    "status",
+    "air_c",
+    "process_c",
+    "delta_t_k",
+    "rpm",
+    "torque_nm",
+    "wear_min",
+    "p_fail_pct",
+    "primary_reco_id",
+)
+# Left out of a recommendation, because its rationale states them: the failure
+# probability, the most likely mode and the downtime. Whether it is primary
+# follows from primary_reco_id of the machine. Only open recommendations are
+# given, so the status is a flag: accepted, otherwise proposed. The deadline is
+# given as hours from the snapshot (negative = overdue), shorter than a timestamp.
+RECOMMENDATION_COLUMNS = (
+    "id",
+    "machine",
+    "action",
+    "priority",
+    "accepted",
+    "risk_eur",
+    "action_cost_eur",
+    "net_benefit_eur",
+    "due_in_h",
+    "rationale",
+    "note",
+)
+# The kind of a work order is left out: it follows from the action.
+WORK_ORDER_COLUMNS = (
+    "id",
+    "machine",
+    "action",
+    "priority",
+    "status",
+    "technician",
+    "planned",
+    "completed",
+    "cost_eur",
+    "notes",
+)
 
 _PRIORITY_ORDER = {"P1": 1, "P2": 2, "P3": 3, "P4": 4}
 _OPEN_WORK_ORDERS = {
@@ -37,134 +97,143 @@ def percent(p: float) -> float:
     return round(p * 100, 1)
 
 
-def _iso(ts: datetime | None) -> str | None:
-    return ts.isoformat(timespec="seconds") if ts else None
+def _time(ts: datetime | None) -> str | None:
+    """UTC to the minute, e.g. ``2026-12-07 17:33``."""
+    if ts is None:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=UTC)
+    return ts.astimezone(UTC).strftime("%Y-%m-%d %H:%M")
+
+
+def _compact(value: Any) -> Any:
+    """1350.0 -> 1350: the same number in fewer characters."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def _table(columns: Sequence[str], rows: list[list[Any]]) -> dict[str, Any]:
+    """Columns + rows; a column that is empty in every row is left out."""
+    keep = [i for i in range(len(columns)) if any(r[i] is not None for r in rows)]
+    if not keep:
+        return {"rows": []}
+    return {
+        "columns": [columns[i] for i in keep],
+        "rows": [[_compact(r[i]) for i in keep] for r in rows],
+    }
 
 
 def _fleet(fleet: FleetKpis) -> dict[str, Any]:
-    return fleet.model_dump(mode="json")
-
-
-def _machine(
-    m: MachineSummary, deadlines: dict[int, datetime] | None = None
-) -> dict[str, Any]:
-    """Compact on purpose: the free Groq tier allows only 8,000 tokens a minute.
-
-    Left out: the name, the simulator scenario (a demo control the assistant must
-    not know about), Kelvin temperatures and raw probabilities.
-    """
-    out: dict[str, Any] = {
-        "id": m.id,
-        "code": m.code,
-        "customer": m.customer_name,
-        "criticality": m.criticality.value,
-        "quality_variant": m.quality_variant.value,
-        "status": m.status.value,
+    """Machine counts by status are left out: the machines table has the status."""
+    return {
+        "open_recos_by_priority": fleet.open_recommendations_by_priority.model_dump(),
+        "expected_loss_eur": fleet.expected_loss_eur,
+        "avoided_loss_eur": fleet.avoided_loss_eur,
     }
-    if isinstance(m, MachineDetail):
-        out["model"] = m.model
-        out["hourly_downtime_cost_eur"] = m.hourly_downtime_cost_eur
-        out["installed_at"] = m.installed_at.isoformat() if m.installed_at else None
+
+
+def _machine_row(m: MachineSummary) -> list[Any]:
     r = m.latest_reading
-    out["latest_reading"] = (
-        None
-        if r is None
-        else {
-            "ts": _iso(r.ts),
-            "air_temp_c": kelvin_to_celsius(r.air_temp_k),
-            "process_temp_c": kelvin_to_celsius(r.process_temp_k),
-            "delta_t_k": round(r.process_temp_k - r.air_temp_k, 1),
-            "rotational_speed_rpm": r.rotational_speed_rpm,
-            "torque_nm": r.torque_nm,
-            "tool_wear_min": r.tool_wear_min,
-        }
-    )
     p = m.latest_prediction
-    out["latest_prediction"] = (
-        None
-        if p is None
-        else {
-            "failure_probability_percent": percent(p.failure_probability),
-            "is_failure_predicted": p.is_failure_predicted,
-        }
+    reading: list[Any] = (
+        [None] * 6
+        if r is None
+        else [
+            kelvin_to_celsius(r.air_temp_k),
+            kelvin_to_celsius(r.process_temp_k),
+            round(r.process_temp_k - r.air_temp_k, 1),
+            r.rotational_speed_rpm,
+            r.torque_nm,
+            r.tool_wear_min,
+        ]
     )
-    b = m.primary_recommendation
-    out["primary_recommendation"] = (
-        None
-        if b is None
-        else {
-            "action_name": b.action_name,
-            "priority": b.priority.value,
-            "deadline_at": _iso((deadlines or {}).get(b.id)),
-        }
-    )
+    return [
+        m.code,
+        m.criticality.value,
+        m.quality_variant.value,
+        m.status.value,
+        *reading,
+        percent(p.failure_probability) if p else None,
+        m.primary_recommendation.id if m.primary_recommendation else None,
+    ]
+
+
+def _machines(machines: Sequence[MachineSummary]) -> dict[str, Any]:
+    """A table whose rows are grouped by customer: {customer: [row, ...]}."""
+    table = _table(MACHINE_COLUMNS, [_machine_row(m) for m in machines])
+    if "columns" not in table:
+        return table
+    grouped: dict[str, list[list[Any]]] = {}
+    for m, row in zip(machines, table["rows"], strict=True):
+        grouped.setdefault(m.customer_name, []).append(row)
+    return {"columns": table["columns"], "rows_by_customer": grouped}
+
+
+def _focus_machine(m: MachineDetail) -> dict[str, Any]:
+    """One machine, so a plain object, with the fields only the detail has."""
+    out = dict(zip(MACHINE_COLUMNS, _machine_row(m), strict=True))
+    out["customer"] = m.customer_name
+    out["model"] = m.model
+    out["downtime_cost_eur_per_h"] = m.hourly_downtime_cost_eur
+    out["installed"] = m.installed_at.isoformat() if m.installed_at else None
     return out
 
 
-def _recommendation(r: RecommendationOut) -> dict[str, Any]:
-    f = r.factors
-    out: dict[str, Any] = {
-        "id": r.id,
-        "machine_code": r.machine_code,
-        "action_name": r.action_name,
-        "is_primary": r.is_primary,
-        "priority": r.priority.value,
-        "status": r.status.value,
-        "risk_eur": r.risk_eur,
-        "action_cost_eur": r.action_cost_eur,
-        "net_benefit_eur": r.net_benefit_eur,
-        "deadline_at": _iso(r.deadline_at),
-        "rationale": r.rationale,
-        "failure_probability_percent": percent(f.p_failure),
-        "most_likely_mode": f.most_likely_mode.value if f.most_likely_mode else None,
-        "downtime_hours": f.downtime_hours,
-    }
-    if r.decision_note:
-        out["decision_note"] = r.decision_note
-    return out
+def _hours_until(ts: datetime, now: datetime) -> float:
+    return round((ts - now).total_seconds() / 3600, 1)
 
 
-def _work_order(w: WorkOrderOut) -> dict[str, Any]:
-    out: dict[str, Any] = {
-        "id": w.id,
-        "machine_code": w.machine_code,
-        "technician": w.technician_name,
-        "action_name": w.action_name,
-        "kind": w.kind.value,
-        "priority": w.priority.value,
-        "status": w.status.value,
-        "planned_for": _iso(w.planned_for),
-        "completed_at": _iso(w.completed_at),
-        "actual_cost_eur": w.actual_cost_eur,
-    }
-    if w.notes:
-        out["notes"] = w.notes
-    return out
+def _recommendation_row(r: RecommendationOut, now: datetime) -> list[Any]:
+    return [
+        r.id,
+        r.machine_code,
+        r.action_name,
+        r.priority.value,
+        r.status == RecommendationStatus.accepted,
+        r.risk_eur,
+        r.action_cost_eur,
+        r.net_benefit_eur,
+        _hours_until(r.deadline_at, now),
+        r.rationale,
+        r.decision_note or None,
+    ]
+
+
+def _work_order_row(w: WorkOrderOut) -> list[Any]:
+    return [
+        w.id,
+        w.machine_code,
+        w.action_name,
+        w.priority.value,
+        w.status.value,
+        w.technician_name,
+        _time(w.planned_for),
+        _time(w.completed_at),
+        w.actual_cost_eur,
+        w.notes or None,
+    ]
 
 
 def _model(report: ModelsReport) -> dict[str, Any]:
     """Headline numbers only: no curves, confusion data or candidate details."""
     t = report.threshold.test
-    out: dict[str, Any] = {
+    a = report.active_model
+    return {
         "winner": report.winner.name,
-        "threshold": report.threshold.value,
-        "test_f1": t.f1,
-        "test_pr_auc": t.pr_auc,
-        "test_recall": t.recall,
-        "test_precision": t.precision,
-        "test_accuracy": t.accuracy,
-        "dummy_baseline_accuracy": report.dummy.test.accuracy,
-        "dummy_baseline_f1": report.dummy.test.f1,
-        "test_rows": report.dataset.test_rows,
-        "recall_per_mode": report.threshold.test.recall_per_mode,
+        "threshold_pct": _compact(
+            percent(a.threshold if a else report.threshold.value)
+        ),
+        "test": {
+            "f1": t.f1,
+            "pr_auc": t.pr_auc,
+            "recall": t.recall,
+            "precision": t.precision,
+            "accuracy": t.accuracy,
+            "dummy_baseline_accuracy": report.dummy.test.accuracy,
+        },
+        "recall_per_mode": {k: _compact(v) for k, v in t.recall_per_mode.items()},
     }
-    if report.active_model:
-        a = report.active_model
-        out["active_version"] = a.version
-        out["active_algorithm"] = a.algorithm
-        out["active_threshold"] = a.threshold
-        out["trained_at"] = _iso(a.trained_at)
-    return out
 
 
 def build_context(
@@ -196,27 +265,26 @@ def build_context(
         open_wos[:MAX_OPEN_WORK_ORDERS] + closed_wos[:MAX_RECENT_CLOSED_WORK_ORDERS]
     )
 
-    # the brief of a machine has no deadline; take it from the full recommendation
-    deadlines = {r.id: r.deadline_at for r in recommendations}
     snapshot: dict[str, Any] = {
-        "snapshot_at": now.isoformat(),
-        "units": "temperatures in °C (delta_t_k in K), money in €, probabilities in %",
+        "snapshot_at": _time(now),
+        "units": UNITS,
         "fleet": _fleet(fleet),
-        "machines": [_machine(m, deadlines) for m in machines],
+        "machines": _machines(machines),
         "recommendations": {
-            "shown": len(shown_recos),
             "total": len(recos),
-            "items": [_recommendation(r) for r in shown_recos],
+            **_table(
+                RECOMMENDATION_COLUMNS,
+                [_recommendation_row(r, now) for r in shown_recos],
+            ),
         },
         "work_orders": {
-            "shown": len(shown_wos),
             "open_total": len(open_wos),
-            "items": [_work_order(w) for w in shown_wos],
+            **_table(WORK_ORDER_COLUMNS, [_work_order_row(w) for w in shown_wos]),
         },
     }
     sources = ["fleet KPIs"]
     if focus_machine is not None:
-        snapshot["focus_machine"] = _machine(focus_machine, deadlines)
+        snapshot["focus_machine"] = _focus_machine(focus_machine)
         sources.append(f"machine {focus_machine.code}")
     else:
         sources.append("machines overview")
@@ -225,6 +293,7 @@ def build_context(
         sources.append("work orders")
     if model_report is not None:
         snapshot["model"] = _model(model_report)
-        version = snapshot["model"].get("active_version") or model_report.winner.name
+        active = model_report.active_model
+        version = active.version if active else model_report.winner.name
         sources.append(f"model {version}")
     return snapshot, sources
