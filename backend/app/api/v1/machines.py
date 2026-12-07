@@ -15,6 +15,7 @@ from app.api.v1.common import (
     SeriesLimit,
     Since,
 )
+from app.api.v1.security import SIMULATOR, USER, USER_OR_SIMULATOR
 from app.schemas.events import MachineEventIn, MachineEventOut
 from app.schemas.machines import MachineDetail, MachineSummary, UpdateMachine
 from app.schemas.predictions import IngestResult, MachinePrediction
@@ -24,18 +25,22 @@ from app.services import machine_service, prediction_service, work_order_service
 router = APIRouter(prefix="/machines", tags=["machines"])
 
 
-@router.get("", response_model=list[MachineSummary])
+@router.get("", response_model=list[MachineSummary], dependencies=USER_OR_SIMULATOR)
 def list_machines(db: Db, limit: Limit = 100, offset: Offset = 0) -> Any:
     """Machines with the latest reading, prediction and primary recommendation."""
     return machine_service.list_summaries(db, limit, offset)
 
 
-@router.get("/{id}", response_model=MachineDetail, responses=NOT_FOUND)
+@router.get(
+    "/{id}", response_model=MachineDetail, responses=NOT_FOUND, dependencies=USER
+)
 def get_machine(id: int, db: Db) -> Any:
     return machine_service.detail(db, id)
 
 
-@router.patch("/{id}", response_model=MachineDetail, responses=NOT_FOUND)
+@router.patch(
+    "/{id}", response_model=MachineDetail, responses=NOT_FOUND, dependencies=USER
+)
 def patch_machine(id: int, body: UpdateMachine, db: Db) -> Any:
     """Change criticality, quality variant or simulator scenario (demo control).
     A new criticality also sets its hourly downtime cost (SPEC §5.3)."""
@@ -47,6 +52,7 @@ def patch_machine(id: int, body: UpdateMachine, db: Db) -> Any:
     status_code=status.HTTP_201_CREATED,
     response_model=IngestResult,
     responses=NOT_FOUND | NO_MODEL,
+    dependencies=SIMULATOR,
 )
 def ingest_reading(id: int, body: ReadingIn, db: Db, models: Models) -> Any:
     """Reading ingest: store the reading, predict, prescribe, store everything."""
@@ -57,6 +63,7 @@ def ingest_reading(id: int, body: ReadingIn, db: Db, models: Models) -> Any:
     "/{id}/readings",
     response_model=list[MachineReading],
     responses=NOT_FOUND,
+    dependencies=USER,
 )
 def list_readings(
     id: int, db: Db, since: Since = None, limit: SeriesLimit = 200
@@ -69,6 +76,7 @@ def list_readings(
     "/{id}/predictions",
     response_model=list[MachinePrediction],
     responses=NOT_FOUND,
+    dependencies=USER,
 )
 def list_predictions(
     id: int, db: Db, since: Since = None, limit: SeriesLimit = 200
@@ -82,6 +90,7 @@ def list_predictions(
     status_code=status.HTTP_201_CREATED,
     response_model=MachineEventOut,
     responses=NOT_FOUND | CONFLICT,
+    dependencies=SIMULATOR,
 )
 def create_event(id: int, body: MachineEventIn, db: Db) -> Any:
     """Simulated failure (could): machine offline + corrective P1 work order.

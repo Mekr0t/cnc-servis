@@ -10,6 +10,18 @@ class ServiceError(Exception):
     status_code = 500
 
 
+class UnauthorizedError(ServiceError):
+    """Not signed in (401)."""
+
+    status_code = 401
+
+
+class ForbiddenError(ServiceError):
+    """Signed in, but not allowed (403)."""
+
+    status_code = 403
+
+
 class NotFoundError(ServiceError):
     """Unknown id (404)."""
 
@@ -20,6 +32,12 @@ class ConflictError(ServiceError):
     """Not allowed in the current status (409)."""
 
     status_code = 409
+
+
+class TooManyRequestsError(ServiceError):
+    """Sign-in rate limit (429)."""
+
+    status_code = 429
 
 
 class UnavailableError(ServiceError):

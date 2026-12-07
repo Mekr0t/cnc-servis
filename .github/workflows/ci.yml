@@ -122,6 +122,13 @@ jobs:
           fi
       - run: docker compose up -d --build --wait db api simulator
       - run: docker compose exec -T api python - < scripts/smoke_test.py
+      - name: The same with sign-in (as on Azure)
+        run: |
+          export AUTH_ENABLED=true SIMULATOR_TOKEN=$(openssl rand -hex 32)
+          export SMOKE_PASSWORD=$(openssl rand -hex 16)
+          docker compose up -d --wait db api simulator
+          echo "$SMOKE_PASSWORD" | docker compose exec -T api python -m app.accounts create smoke
+          docker compose exec -T -e SMOKE_PASSWORD api python - --user smoke < scripts/smoke_test.py
       - if: failure()
         run: docker compose logs --no-color --tail 200
       - if: always()

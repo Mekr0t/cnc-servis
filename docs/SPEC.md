@@ -62,6 +62,8 @@ Migrations only through Alembic. Every table has `id` (PK) and `created_at times
 | `recommendations` | `prediction_id` FK, `machine_id` FK, `action_code` FK, `priority` enum `P1–P4`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `deadline_at`, `rationale` text, `factors` jsonb, `is_primary` bool, `status` enum, `miss_count` int default 0, `decided_at` null, `decision_note` null, `updated_at` | `status`: `proposed`, `accepted`, `rejected`, `expired`, `done`. At most 1 open (`proposed`/`accepted`) per (machine, action) pair |
 | `technicians` | `name`, `specialization`, `email`, `active` | |
 | `work_orders` | `machine_id` FK, `recommendation_id` FK null unique, `technician_id` FK null, `action_code` FK, `kind` enum, `priority`, `status` enum, `planned_for` null, `started_at` null, `completed_at` null, `actual_cost_eur` null, `notes` null | `kind`: `preventive`, `corrective`, `inspection`, `parameter_change`. `status`: `new`, `planned`, `in_progress`, `done`, `cancelled` |
+| `accounts` | `username` unique, lowercase, `password_hash`, `role` enum `admin/dispatcher`, `disabled_at` null | Users who sign in (§3). Technicians are not users |
+| `account_sessions` | `account_id` FK (on delete cascade), `token_hash` unique, `expires_at` | One signed-in browser; signing out deletes the row |
 | `machine_events` *(could)* | `machine_id`, `type` (`failure`), `mode`, `ts` | Only with `SIM_FAILURES=true` |
 
 **Seed** (Martin prepares the values, Samuel writes them into the seed script): 3 customers, 6 machines (`CNC-01` to `CNC-06`, a mix of criticality A/B/C and variants L/M/H), 3 technicians, the action catalog from §5.2. The values are in `backend/app/seed/data.py`. `python -m app.seed` (run by `entrypoint.sh` after the migrations) inserts each group (catalog, customers + machines, technicians) only when its table is empty, so it never overwrites data changed through the API; changed seed values apply after `docker compose down -v`.
@@ -99,6 +101,12 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/technicians` | Technicians |
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
 | GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added; an `accepted` one counts until its work order is done, because the machine is still at risk), avoided loss (sum of the positive `net_benefit_eur` of completed ones) |
+| POST | `/auth/login` | Body: `{username, password}` → starts a session (cookie), returns `{account, expires_at, csrf_token}` |
+| GET | `/auth/session` | The signed-in user, the same response as `/auth/login` |
+| POST | `/auth/logout` | Ends the session (204) |
+| GET | `/accounts` | *(admin)* User accounts |
+| POST | `/accounts` | *(admin)* Body: `{username, password, role}` → new account; 409 `username_taken` |
+| POST | `/accounts/{id}/disable` | *(admin)* The user is signed out and cannot sign in (204); 409 `cannot_disable_self`, `last_admin` |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
 
 ### Example: `POST /api/v1/predict`
@@ -200,6 +208,30 @@ The full contract (every request and response schema) is the OpenAPI document of
 - `complete`: work order `done` (`completed_at`, `started_at` if missing), its recommendation `done`, machine `sim_scenario = normal`, `TOOL_REPLACE` → `tool_change_seq += 1`, a simulated failure (`offline`) is cleared once no corrective work order of the machine is open, and the machine's `proposed` recommendations expire unless their priority is higher than that of the work order (the machine has just been serviced; new readings propose again if still needed). Any completed work order resets the scenario, not only one that matches it.
 - After every change the machine status is recomputed (§2).
 - `PATCH /machines/{id}` with a new `criticality` also sets its `hourly_downtime_cost_eur` (§5.3).
+
+### Sign-in and roles (ARCH-14)
+
+| Who | How they sign in | What they may do |
+|---|---|---|
+| `admin` | username + password | Everything except sending telemetry |
+| `dispatcher` | username + password | The same without `/accounts` |
+| simulator | `Authorization: Bearer <SIMULATOR_TOKEN>` | `GET /machines`, `POST /machines/{id}/readings` and `/events` |
+| anonymous | | `GET /health`, `POST /auth/login` |
+
+- **Where it is on:** by default everywhere; `docker-compose.yml` and `.env.example` switch it off (`AUTH_ENABLED=false`), so that the demo starts from a clean clone with two commands and no password in Git. When off, every caller is a local admin and `GET /auth/session` says so.
+- **Errors:** 401 not signed in (or an expired session, a wrong token, invalid credentials), 403 not allowed for the role, or a wrong CSRF token or origin, 429 too many sign-ins.
+- **Session:** the cookie `cnc_session` (HttpOnly, SameSite=Lax, path `/api/v1`, Secure unless `SESSION_COOKIE_SECURE=false`) lasts 8 hours. The DB stores only its hash. Disabling an account, a new password and a new role end all its sessions.
+- **CSRF:** a request with the cookie that changes something must carry the `csrf_token` of the session in `X-CSRF-Token`. A request with an `Origin` header must come from `TRUSTED_ORIGINS`; this applies to the sign-in, too.
+- **Passwords:** at least 12 characters, stored as Argon2id hashes. After 10 failed sign-ins a username is blocked for up to 5 minutes. The counter is in memory, because the API runs in one process.
+- **Accounts:** there are no default ones. The operator creates the first admin and resets passwords in the api container; the command asks for the password:
+
+```bash
+docker compose exec api python -m app.accounts create NAME            # an admin; --role dispatcher
+docker compose exec api python -m app.accounts reset-password NAME
+docker compose exec api python -m app.accounts set-role NAME dispatcher
+```
+
+On Azure: `az containerapp exec -g rg-cnc-servis -n api --command "python -m app.accounts create NAME"`.
 
 ---
 
@@ -519,6 +551,10 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
 | `REPORTS_DIR` | `/reports` | `metrics.json` and `eda.json` of the training (`GET /models`, `GET /analytics/dataset`), copied into the image |
 | `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
+| `AUTH_ENABLED` | `true` (Compose: `false`) | Sign-in (§3) |
+| `SIMULATOR_TOKEN` | *(empty)* | api + simulator: the shared secret of the simulator, at least 32 characters. Required with `AUTH_ENABLED=true`, otherwise no readings arrive |
+| `SESSION_COOKIE_SECURE` | `true` (Compose: `false`) | Send the session cookie only over HTTPS |
+| `TRUSTED_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The web addresses that may send changes. On Azure the address of the `web` app |
 | `API_URL` | `http://api:8000/api/v1` | simulator only: base URL of the API (on Azure the internal FQDN of the `api` app) |
 | `SIM_ENABLED` | `true` | Enable the simulator |
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |

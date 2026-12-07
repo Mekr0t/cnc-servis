@@ -16,6 +16,12 @@ P = "/api/v1"
 # Every endpoint of SPEC §3.
 SPEC_ENDPOINTS: set[tuple[str, str]] = {
     ("get", "/health"),
+    ("post", "/auth/login"),
+    ("get", "/auth/session"),
+    ("post", "/auth/logout"),
+    ("get", "/accounts"),
+    ("post", "/accounts"),
+    ("post", "/accounts/{id}/disable"),
     ("get", "/machines"),
     ("get", "/machines/{id}"),
     ("patch", "/machines/{id}"),
@@ -76,6 +82,8 @@ def test_every_endpoint_has_a_json_response_model(openapi: dict[str, Any]) -> No
         for method, op in ops.items():
             ok = [c for c in op["responses"] if c.startswith("2")]
             assert ok, f"{method} {path}: no 2xx response"
+            if ok == ["204"]:
+                continue
             content = op["responses"][ok[0]].get("content", {})
             assert "application/json" in content, f"{method} {path}: no schema"
 

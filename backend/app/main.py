@@ -49,6 +49,8 @@ async def service_error_handler(request: Request, exc: Exception) -> JSONRespons
 def create_app() -> FastAPI:
     settings = get_settings()
     logging.basicConfig(level=settings.log_level.upper())
+    if not settings.auth_enabled:
+        logger.warning("AUTH_ENABLED=false: anyone can use this API without signing in")
     app = FastAPI(title="CNC Servis API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
