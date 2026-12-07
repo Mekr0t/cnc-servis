@@ -128,6 +128,8 @@ Rhythm: a short sync on Monday and Thursday (15 min: what I did, what I'm going 
 
 The demo runs from the public Azure URL; local `docker compose up` is the backup.
 
+Use the [secured demo runbook](secured-demo-runbook.md) for role, machine and simulator verification in Compose and Azure after the secured changes are integrated.
+
 ## 9. Documentation outline and who writes it
 
 | Chapter | Author |
