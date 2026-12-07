@@ -42,3 +42,9 @@ A rejection needs a non-blank note. The sample workflow holds its changes in mem
 Open **What-if simulator** and leave the default context and inputs. The sample starts with a cooling recommendation. With spindle speed at 1,310 rpm, raise torque from 52.3 Nm to 70 Nm. Power crosses 9,000 W and the preview shows a higher failure probability and a spindle-drive recommendation. **Reset inputs** returns to the original scenario.
 
 Machine context is optional. The temperature controls use °C and the request uses K. Live mode sends only a stateless `POST /api/v1/predict` after 300 ms without input changes. The sample preview is illustrative. Verify model output and database non-persistence with the API in #18.
+
+## Models & data
+
+The **Models & data** screen uses independent requests to `GET /api/v1/analytics/dataset` and `GET /api/v1/models`. The development fixtures retain the observations and scores read by the page from the [dataset export](https://github.com/Mekr0t/cnc-servis/blob/0516e7e2b98d7931b6aae5ad5e927dd9d5f8e819/ml/reports/eda.json) and [training report](https://github.com/Mekr0t/cnc-servis/blob/625579ecd33e7a211226e88209dc578c6582e617/ml/reports/metrics.json). They are only loaded in sample mode; confirm the response shapes with the live API when #18 is available.
+
+The training report evaluates candidates at the comparison threshold and the selected model at the cost-based threshold. If the API supplies a curve for that selected evaluation, the chart marks its operating point. The current report exports only the feature candidate's precision–recall curve, so the chart labels it as the comparison and marks its own threshold instead.

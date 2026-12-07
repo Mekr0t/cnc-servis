@@ -593,6 +593,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/dataset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_dataset_analysis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -741,6 +773,109 @@ export interface components {
             priority?: ("P1" | "P2" | "P3" | "P4") | null;
             recommendations: components["schemas"]["WhatIfRecommendation"][];
         };
+        DatasetPoint: {
+            rpm: number;
+            torque: number;
+            mode: string;
+            /** @enum {integer} */
+            failure: 0 | 1;
+        };
+        DatasetAnalysis: {
+            summary: {
+                rows: number;
+                failure_count: number;
+                failure_rate: number;
+                dummy_accuracy: number;
+            };
+            class_distribution: {
+                classes: {
+                    count: number;
+                    /** @enum {integer} */
+                    failure: 0 | 1;
+                    label: string;
+                    percent: number;
+                }[];
+                modes: {
+                    count: number;
+                    label: string;
+                    mode: string;
+                }[];
+            };
+            mode_colors: {
+                [key: string]: string;
+            };
+            speed_torque: {
+                points: components["schemas"]["DatasetPoint"][];
+                isolines: {
+                    power_w: number;
+                    points: {
+                        rpm: number;
+                        torque: number;
+                    }[];
+                }[];
+            };
+        };
+        PrecisionRecallCurve: {
+            precision: number[];
+            recall: number[];
+        };
+        TestScores: {
+            accuracy: number;
+            brier: number;
+            f1: number;
+            pr_auc: number;
+            precision: number;
+            recall: number;
+            threshold: number;
+        };
+        TestConfusion: {
+            tn: number;
+            fp: number;
+            fn: number;
+            tp: number;
+        };
+        ModelCandidate: {
+            name: string;
+            algorithm: string;
+            feature_set: string;
+            test: components["schemas"]["TestScores"];
+            pr_curve: components["schemas"]["PrecisionRecallCurve"];
+        };
+        ModelsReport: {
+            dataset: {
+                test_rows: number;
+            };
+            candidates: components["schemas"]["ModelCandidate"][];
+            winner: {
+                name: string;
+            } | null;
+            threshold: {
+                value: number;
+                calibration: string;
+                c_fn_eur: number;
+                c_fp_eur: number;
+                test: components["schemas"]["TestScores"] & {
+                    confusion: components["schemas"]["TestConfusion"];
+                };
+                pr_curve?: components["schemas"]["PrecisionRecallCurve"];
+            } | null;
+            active_model?: {
+                version: string;
+                algorithm: string;
+                threshold: number;
+            } | null;
+            modes?: {
+                test: {
+                    threshold: number;
+                    per_mode: {
+                        [key: string]: {
+                            recall: number;
+                            support: number;
+                        };
+                    };
+                };
+            } | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -770,6 +905,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WhatIfPrediction"];
+                };
+            };
+        };
+    };
+    get_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Analysis report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsReport"];
+                };
+            };
+        };
+    };
+    get_dataset_analysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Analysis report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetAnalysis"];
                 };
             };
         };
