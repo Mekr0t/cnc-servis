@@ -100,6 +100,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
 | GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added; an `accepted` one counts until its work order is done, because the machine is still at risk), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
+| POST | `/assistant/chat` | Read-only AI assistant: body `{messages, machine_id?}` → `{answer, language, sources, model, context_at}` (§8.2). 503 without `GROQ_API_KEY`, 429 / 502 when Groq is rate limited / failing |
 
 ### Example: `POST /api/v1/predict`
 
@@ -176,6 +177,21 @@ One item per stored prediction. `ts` is the timestamp of the reading, `model_ver
 ```
 
 `top_factors` is filled only for predictions with `failure_probability >= threshold` (§4.6); below the threshold it is `null`, and the UI shows an empty state.
+
+### Example: `POST /api/v1/assistant/chat`
+
+```json
+// request: 1-10 messages (each 1-1000 characters), the last one from the user
+{ "messages": [{"role": "user", "content": "Which machine is most at risk?"}], "machine_id": null }
+// response 200
+{
+  "answer": "CNC-03 (criticality A) has a 72.0 % failure probability, mostly heat dissipation. ...",
+  "language": "en",
+  "sources": ["fleet KPIs", "machines overview", "recommendation 12", "work orders", "model rf-2026-12-06"],
+  "model": "llama-3.3-70b-versatile",
+  "context_at": "2026-12-07T10:00:00Z"
+}
+```
 
 ### Contract v1 (ARCH-05)
 
@@ -523,6 +539,10 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |
 | `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
 | `SIM_FAILURES` | `false` | Simulated failures (could) |
+| `GROQ_API_KEY` | *(empty)* | AI assistant (§8.2). Empty = not configured, `POST /assistant/chat` answers 503. A secret: only in `.env` / Container Apps secrets |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model id |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | OpenAI-compatible API root (API only, not in compose) |
+| `ASSISTANT_TIMEOUT_S` | `20` | Timeout of the Groq call in seconds |
 | `LOG_LEVEL` | `info` | |
 | `RUN_MIGRATIONS` | `true` | api image only: run `alembic upgrade head` + seed in `entrypoint.sh` before the command. The simulator sets `false` |
 
@@ -552,7 +572,7 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 
 **Model:** the artifacts are baked into the api image (§8), so no volume is needed. Fallback if the artifacts grow too big: an Azure Files volume mounted at `/models/current`.
 
-**Secrets:** the DB password / `DATABASE_URL` live only as Container Apps secrets, never in the repository.
+**Secrets:** the DB password / `DATABASE_URL` and `GROQ_API_KEY` (AI assistant, §8.2) live only as Container Apps secrets (the latter exposed to the `api` app as the env var `GROQ_API_KEY` via `secretref:`), never in the repository. Without it the app works, only the assistant answers 503.
 
 **CD:** the GitHub Actions workflow `.github/workflows/deploy.yml` (manual `workflow_dispatch`, later also on push to `main`): build → push to ACR → `az containerapp update`. Authentication uses an OIDC federated credential, so there is no long-lived secret in GitHub.
 
@@ -561,6 +581,18 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 **Cost and cleanup:** the subscription is Azure for Students credit. Rough monthly cost: PostgreSQL B1ms ≈ $13–15, ACR Basic ≈ $5, Container Apps mostly within the monthly free grant. Stop the PostgreSQL server and the simulator when not demoing, and delete the resource group after grading.
 
 **Consequences:** CORS is unnecessary in production because `web` proxies `/api` (same origin); DB retention (§2) matters more because of the simulator volume on a small server; the clean-clone test (§9) also includes an Azure deploy; the demo can run from the public URL, with local Docker Compose as a backup.
+
+### 8.2 AI assistant *(read-only)*
+
+`POST /api/v1/assistant/chat` answers questions about the live system ("which machine is most at risk?", "why P1 on CNC-03?"). Decision and alternatives: [ADR 0005](adr/0005-llm-assistant-groq.md).
+
+- **Data flow:** for every question the API builds a compact JSON snapshot from the existing services (`fleet_kpis`, `list_summaries`, open recommendations, work orders, the model report, and `detail` of `machine_id` when given), puts it into the system prompt (`app/services/assistant/`) and makes **one** call to Groq's OpenAI-compatible `chat/completions`. No tool calling, no RAG, no DB writes, no stored conversations: the client sends the history in `messages`.
+- **Snapshot:** all numbers are copied from the services; every temperature carries K and °C, every probability the fraction and percent, so the LLM never converts. Recommendations are ordered P1 first (at most 30), work orders: open ones (at most 20) plus the 5 latest closed. Of the model report only the headline metrics are kept, with the dummy baseline accuracy next to the accuracy; when the reports are missing the model block is left out.
+- **Language:** decided in code from the last user message (`language.py`): Slovak when it has Slovak diacritics or a common Slovak word (also without diacritics), otherwise English; the prompt says "Answer in English." / "Answer in Slovak.".
+- **Read-only:** the assistant cannot accept or reject recommendations or change machines or work orders; it points to the Recommendations and Work orders pages. The snapshot is declared as data, not instructions (notes are written by users).
+- **Limits:** 10 messages of at most 1000 characters, `temperature` 0.2, `max_tokens` 600, timeout `ASSISTANT_TIMEOUT_S`. The Groq free tier has its own rate limits.
+- **Errors:** 404 unknown `machine_id`; 422 invalid body (the last message must be from the user); 429 Groq rate limit; 502 Groq error, timeout or malformed answer; 503 `GROQ_API_KEY` not set (checked before any DB work). The key is never logged or returned.
+- **Privacy:** the snapshot (synthetic fleet data) is sent to Groq, a third party. The key lives only on the backend.
 
 ---
 

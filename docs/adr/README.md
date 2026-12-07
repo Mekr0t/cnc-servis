@@ -8,6 +8,7 @@ Short records of decisions that would otherwise have to be explained again. A ne
 | [0002](0002-dataset-ai4i-2020.md) | AI4I 2020 dataset |
 | [0003](0003-hybrid-ml-and-rules.md) | Hybrid ML + domain rules, transparent cost model |
 | [0004](0004-azure-deployment.md) | Azure deployment (Container Apps + PostgreSQL Flexible Server) |
+| [0005](0005-llm-assistant-groq.md) | Read-only AI assistant on Groq (context injection, no tool calling) |
 
 ## Template
 

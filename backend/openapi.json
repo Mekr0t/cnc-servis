@@ -162,6 +162,106 @@
         "title": "ActiveModel",
         "type": "object"
       },
+      "ChatMessage": {
+        "properties": {
+          "content": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessage",
+        "type": "object"
+      },
+      "ChatRequest": {
+        "properties": {
+          "machine_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "machine the user is looking at (extra context)",
+            "title": "Machine Id"
+          },
+          "messages": {
+            "description": "the conversation so far, oldest first; the last one is the user's question",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "ChatRequest",
+        "type": "object"
+      },
+      "ChatResponse": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "context_at": {
+            "description": "time of the data snapshot",
+            "format": "date-time",
+            "title": "Context At",
+            "type": "string"
+          },
+          "language": {
+            "description": "language of the answer, decided from the last user message",
+            "enum": [
+              "en",
+              "sk"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "model": {
+            "description": "id of the LLM that answered",
+            "title": "Model",
+            "type": "string"
+          },
+          "sources": {
+            "description": "human-readable list of the data the answer could use",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "answer",
+          "language",
+          "sources",
+          "model",
+          "context_at"
+        ],
+        "title": "ChatResponse",
+        "type": "object"
+      },
       "ClassCount": {
         "properties": {
           "count": {
@@ -2833,6 +2933,88 @@
         "summary": "Fleet Kpis",
         "tags": [
           "analytics"
+        ]
+      }
+    },
+    "/api/v1/assistant/chat": {
+      "post": {
+        "description": "Answers a question about the live state of the system. Read-only: it cannot\nchange anything. One LLM call with a snapshot of the data; nothing is stored.",
+        "operationId": "chat_api_v1_assistant_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The language model is rate limited"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The language model failed, timed out or answered nonsense"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The assistant is not configured (no GROQ_API_KEY)"
+          }
+        },
+        "summary": "Chat",
+        "tags": [
+          "assistant"
         ]
       }
     },
