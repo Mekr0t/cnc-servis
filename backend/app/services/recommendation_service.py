@@ -72,9 +72,10 @@ def persist(
     one keeps the priority, deadline and evidence and only resets the misses),
     an accepted one is never changed automatically. Proposed recommendations
     that were not recommended again count a miss and expire after
-    ``cfg.expire_after_misses``. For a non-empty engine output exactly one
+    ``cfg.expire_after_misses``. For a non-empty engine output at most one
     proposed row of the machine is primary: the highest-ranked recommendation
-    that is stored as proposed this round.
+    that is stored as proposed this round (none if every recommended action is
+    already accepted).
     """
     open_rows = {
         row.action_code: row
