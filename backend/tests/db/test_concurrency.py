@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
-from support import OVERHEAT, FakeBinary, FakeModes, count, fake_bundle
+from support import CALM_MODES, OVERHEAT, FakeBinary, FakeModes, count, fake_bundle
 
 from app.models import Base, Machine, Recommendation, WorkOrder
 from app.schemas.readings import ReadingIn
@@ -38,7 +38,9 @@ def recommendation_id(engine: Engine) -> Iterator[int]:
     """A committed, proposed recommendation of CNC-02."""
     _truncate(engine)
     try:
-        runtime = ModelRuntime(fake_bundle(FakeBinary(), FakeModes()), Path("/fake"))
+        runtime = ModelRuntime(
+            fake_bundle(FakeBinary(), FakeModes(dict(CALM_MODES))), Path("/fake")
+        )
         with Session(engine) as db:
             seed(db)
             db.commit()

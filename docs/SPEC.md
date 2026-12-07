@@ -497,7 +497,7 @@ The rationale (`rationale.py`) builds a sentence from a template: probability an
 
 **Persistence (in the service layer, not in the engine):** for each (machine, action) pair there is at most 1 open recommendation. If the action is recommended again, the record is updated (a higher priority escalates, a lower one does not change it) and `miss_count = 0`. If it is not recommended, `miss_count += 1`; after `EXPIRE_AFTER_MISSES` a `proposed` recommendation moves to `expired`. An accepted (`accepted`) one is never changed automatically.
 
-**Interface (ARCH-06):** `engine.recommend(pred, reading, machine, catalog, now, cfg) -> EngineResult(priority, recommendations)` with the input and output types in `engine.py`; `recommendation_service.persist` stores the result as described above, then the machine status is recomputed (§2). Until DOM-04 the engine implements steps 1, 2 and 5 only (every non-P4 prediction gets the `MONITOR` fallback); DOM-04 adds steps 3, 4 and 6 and the rationale templates without changing the interface.
+**Interface (ARCH-06):** `engine.recommend(pred, reading, machine, catalog, now, cfg) -> EngineResult(priority, recommendations)` with the input and output types in `engine.py`; `recommendation_service.persist` stores the result as described above, then the machine status is recomputed (§2). The engine implements all six steps (DOM-04); the tool-life rule recommends the catalog action `tool_life_action` (`TOOL_REPLACE`) when ≤ 30 min of tool life remain and it did not qualify by net benefit, even with a net benefit below `MIN_NET_BENEFIT_EUR` (ADR 0003).
 
 ### 5.5 Worked example (for the documentation)
 

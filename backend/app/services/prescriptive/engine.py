@@ -4,12 +4,9 @@ A pure function: no DB, no HTTP, no clock (``now`` is a parameter). Persistence
 and deduplication are in ``app.services.recommendation_service``.
 
 The interface below (the input and output types and ``recommend``) is fixed by
-ARCH-06 and used by the ingest and by POST /predict. The algorithm is DOM-04
-(domain expert). Until then this module implements steps 1 (risk), 2 (priority)
-and 5 (fallback) of SPEC §5.4: every non-P4 prediction gets the fallback action.
-DOM-04 adds step 3 (evaluating the catalog), 4 (the tool-life rule),
-6 (ranking) and the rationale templates (``rationale.py``), and makes the
-scenarios S1–S6 (SPEC §5.6) pass.
+ARCH-06 and used by the ingest and by POST /predict. The algorithm is SPEC §5.4
+(DOM-04): risk per mode, priority, evaluation of the catalog, the tool-life rule
+(ADR 0003), the fallback and ranking; the sentences are in ``rationale.py``.
 """
 
 from __future__ import annotations
@@ -19,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
+from app.services.prescriptive import rationale as text
 from app.services.prescriptive.config import DEFAULT_CONFIG, EngineConfig
 
 MODES: tuple[str, ...] = ("TWF", "HDF", "PWF", "OSF")
@@ -123,6 +121,31 @@ def most_likely_mode(
     return mode if mode_probabilities.get(mode, 0.0) >= cfg.mode_signal_min else None
 
 
+def applicable(
+    action: CatalogAction,
+    reading: ReadingInput,
+    prio: str,
+    cfg: EngineConfig = DEFAULT_CONFIG,
+) -> bool:
+    """Catalog ``applicability`` rules (app/seed/data.py); never the fallback."""
+    rules = action.applicability
+    if action.code == cfg.fallback_action or rules.get("fallback"):
+        return False
+    if "priority" in rules and rules["priority"] != prio:
+        return False
+    if reading.tool_wear_min < rules.get("tool_wear_min_gte", float("-inf")):
+        return False
+    return reading.torque_nm >= rules.get("torque_nm_gte", float("-inf"))
+
+
+@dataclass(frozen=True)
+class _Evaluation:
+    action: CatalogAction
+    cost: float
+    net_benefit: float
+    by_rule: bool = False
+
+
 def recommend(
     pred: PredictionInput,
     reading: ReadingInput,
@@ -133,57 +156,107 @@ def recommend(
 ) -> EngineResult:
     """Recommendations for one prediction, the primary one first."""
     hourly = machine.hourly_downtime_cost_eur
+    life = cfg.tool_life_limit_min - reading.tool_wear_min
+    # 1) risk per mode
     risk = {
         m: pred.mode_probabilities.get(m, 0.0) * failure_cost_eur(m, hourly, cfg)
         for m in MODES
     }
     total_risk = sum(risk.values())
+    # 2) priority
     prio = priority(pred, reading, machine, cfg)
     if prio == "P4":
         return EngineResult(prio, [])
 
-    # Steps 3, 4 and 6 (DOM-04) go here. Until then: step 5, the fallback.
-    fallback = next((a for a in catalog if a.code == cfg.fallback_action), None)
-    if fallback is None:
-        return EngineResult(prio, [])
+    def evaluate(action: CatalogAction, by_rule: bool = False) -> _Evaluation:
+        cost = action_cost_eur(action, hourly, cfg)
+        avoided = sum(action.effectiveness.get(m, 0.0) * risk[m] for m in MODES)
+        return _Evaluation(action, cost, avoided - cost, by_rule)
 
-    cost = action_cost_eur(fallback, hourly, cfg)
-    avoided = sum(fallback.effectiveness.get(m, 0.0) * risk[m] for m in MODES)
+    # 3) every applicable action whose net benefit is large enough
+    found = [
+        e
+        for e in (evaluate(a) for a in catalog if applicable(a, reading, prio, cfg))
+        if e.net_benefit >= cfg.min_net_benefit_eur
+    ]
+    # 4) tool-life rule (ADR 0003): the model barely sees TWF
+    if life <= cfg.p3_tool_life_min and all(
+        e.action.code != cfg.tool_life_action for e in found
+    ):
+        tool = next((a for a in catalog if a.code == cfg.tool_life_action), None)
+        if tool is not None:
+            found.append(evaluate(tool, by_rule=True))
+    # 5) fallback: there is risk but nothing pays off
+    if not found:
+        fallback = next((a for a in catalog if a.code == cfg.fallback_action), None)
+        if fallback is None:
+            return EngineResult(prio, [])
+        found.append(evaluate(fallback))
+    # 6) rank by net benefit (stable: catalog order breaks ties), cap
+    found.sort(key=lambda e: -e.net_benefit)
+    found = found[: cfg.max_recommendations]
+
     deadline_h = cfg.deadline_hours[prio]
     mode = most_likely_mode(pred.mode_probabilities, cfg)
-    factors = {
-        "p_failure": pred.failure_probability,
-        "most_likely_mode": mode,
-        "risk_eur": round(total_risk, 2),
-        "action_cost_eur": round(cost, 2),
-        "net_benefit_eur": round(avoided - cost, 2),
-        "downtime_hours": fallback.downtime_hours,
-        "criticality": machine.criticality,
-        "hourly_downtime_cost_eur": hourly,
-        "deadline_hours": deadline_h,
-    }
-    cause = f"most likely {mode}" if mode else "the failure mode is unknown"
-    rationale = (
-        f"Failure probability {pred.failure_probability:.0%} "
-        f"(threshold {pred.threshold:.0%}), {cause}. "
-        f"Expected loss without intervention: €{total_risk:,.0f}. "
-        f"Recommended: {fallback.name.lower()}. "
-        f"Priority {prio}: within {deadline_h:g} h."
-    )
-    return EngineResult(
-        prio,
-        [
+    out: list[EngineRecommendation] = []
+    for i, e in enumerate(found):
+        a = e.action
+        if e.by_rule:
+            sentence = text.tool_life_rationale(
+                action_name=a.name,
+                wear_min=reading.tool_wear_min,
+                remaining_min=life,
+                limit_min=cfg.tool_life_limit_min,
+                cost_eur=e.cost,
+                priority=prio,
+                deadline_h=deadline_h,
+            )
+        elif a.code == cfg.fallback_action:
+            sentence = text.fallback_rationale(
+                action_name=a.name,
+                p=pred.failure_probability,
+                threshold=pred.threshold,
+                mode=mode,
+                risk_eur=total_risk,
+                priority=prio,
+                deadline_h=deadline_h,
+            )
+        else:
+            sentence = text.action_rationale(
+                action_name=a.name,
+                p=pred.failure_probability,
+                threshold=pred.threshold,
+                mode=mode,
+                risk_eur=total_risk,
+                cost_eur=e.cost,
+                downtime_h=a.downtime_hours,
+                net_benefit_eur=e.net_benefit,
+                priority=prio,
+                deadline_h=deadline_h,
+            )
+        factors = {
+            "p_failure": pred.failure_probability,
+            "most_likely_mode": mode,
+            "risk_eur": round(total_risk, 2),
+            "action_cost_eur": round(e.cost, 2),
+            "net_benefit_eur": round(e.net_benefit, 2),
+            "downtime_hours": a.downtime_hours,
+            "criticality": machine.criticality,
+            "hourly_downtime_cost_eur": hourly,
+            "deadline_hours": deadline_h,
+        }
+        out.append(
             EngineRecommendation(
-                action_code=fallback.code,
-                action_name=fallback.name,
-                is_primary=True,
+                action_code=a.code,
+                action_name=a.name,
+                is_primary=i == 0,
                 priority=prio,
                 risk_eur=factors["risk_eur"],
                 action_cost_eur=factors["action_cost_eur"],
                 net_benefit_eur=factors["net_benefit_eur"],
                 deadline_at=now + timedelta(hours=deadline_h),
-                rationale=rationale,
+                rationale=sentence,
                 factors=factors,
             )
-        ][: cfg.max_recommendations],
-    )
+        )
+    return EngineResult(prio, out)
