@@ -98,7 +98,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/actions` | Action catalog |
 | GET | `/technicians` | Technicians |
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
-| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added), avoided loss (sum of `net_benefit_eur` of completed ones) |
+| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added; an `accepted` one counts until its work order is done, because the machine is still at risk), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
 
 ### Example: `POST /api/v1/predict`
@@ -188,7 +188,7 @@ The full contract (every request and response schema) is the OpenAPI document of
 - Recommendations carry `is_primary`; alternatives of the same prediction are separate items with `is_primary = false` and the same `risk_eur`.
 - `factors` of a recommendation: `p_failure`, `most_likely_mode`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `downtime_hours`, `criticality`, `hourly_downtime_cost_eur`, `deadline_hours` (filled by the prescriptive engine).
 - `GET /analytics/fleet` returns `expected_loss_eur` (the expected loss of the fleet) and `avoided_loss_eur`.
-- `accept` returns the created work order, `reject` the updated recommendation. `PATCH /work-orders/{id}` cannot set `done`; that only happens via `.../complete`. Empty PATCH bodies → 422.
+- `accept` returns the created work order, `reject` the updated recommendation. `PATCH /work-orders/{id}` cannot set `done`; that only happens via `.../complete`. Empty PATCH bodies and `status: null` → 422.
 - Responses denormalize the names the UI shows: `customer_name`, `machine_code`, `action_name`, `technician_name`.
 - `GET /models` is a subset of `ml/reports/metrics.json` plus `active_model` (null without a model); `GET /analytics/dataset` is `ml/reports/eda.json`.
 - Errors: `{"detail": "..."}`; for 422 `detail` is FastAPI's list of validation errors. 404 unknown id, 409 not allowed in the current status, 503 no active model (or, for `GET /models` and `GET /analytics/dataset`, no training reports in `REPORTS_DIR`).
@@ -196,8 +196,8 @@ The full contract (every request and response schema) is the OpenAPI document of
 ### Dispatcher workflow (ARCH-07)
 
 - `accept` creates the work order with the recommendation's action and priority. The kind follows the action type: `immediate` → `corrective`, `preventive` → `preventive`, `parameter` and `planning` → `parameter_change`, `monitoring` → `inspection`. A new work order is `planned` when it has a technician or a date, otherwise `new`.
-- `PATCH /work-orders/{id}` to `in_progress` sets `started_at`. Cancelling the work order of a recommendation moves the recommendation to `rejected` ("work order cancelled"), so the engine may propose the action again. A `done` or `cancelled` work order cannot change any more (409).
-- `complete`: work order `done` (`completed_at`, `started_at` if missing), its recommendation `done`, machine `sim_scenario = normal`, `TOOL_REPLACE` → `tool_change_seq += 1`, a simulated failure (`offline`) is cleared, and the machine's other `proposed` recommendations expire (the machine has just been serviced; new readings propose again if still needed).
+- `PATCH /work-orders/{id}` to `in_progress` sets `started_at`. Assigning or clearing the technician or the date without a `status` moves a `new`/`planned` work order between those two by the same rule as on creation. Cancelling the work order of a recommendation moves its `accepted` recommendation to `rejected` ("work order cancelled"), so the engine may propose the action again. A `done` or `cancelled` work order cannot change any more (409).
+- `complete`: work order `done` (`completed_at`, `started_at` if missing), its recommendation `done`, machine `sim_scenario = normal`, `TOOL_REPLACE` → `tool_change_seq += 1`, a simulated failure (`offline`) is cleared, and the machine's `proposed` recommendations expire unless their priority is higher than that of the work order (the machine has just been serviced; new readings propose again if still needed). Any completed work order resets the scenario, not only one that matches it.
 - After every change the machine status is recomputed (§2).
 - `PATCH /machines/{id}` with a new `criticality` also sets its `hourly_downtime_cost_eur` (§5.3).
 
