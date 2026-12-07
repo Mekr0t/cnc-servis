@@ -50,6 +50,17 @@ Issue (board: Todo) → branch → commits → PR (In review) → review + CI �
 
 `main` is protected: no direct pushes and no force pushes.
 
+**CI** (`.github/workflows/ci.yml`) runs on every PR, and all its jobs are required checks for merging into `main`:
+
+| Job | What it checks |
+|---|---|
+| `backend` | `ruff check`, `ruff format --check`, `alembic upgrade head` and `pytest` in `backend/` against a PostgreSQL 16 service |
+| `ml` | `ruff check`, `ruff format --check` and `pytest` in `ml/` with the trainer image's libraries (`backend/requirements*.txt`) |
+| `frontend` | `npm ci`, `typecheck`, `lint` and `build` in `frontend/` (skipped until `frontend/package-lock.json` exists) |
+| `docker` | `docker compose build`, only on a push to `main` |
+
+Run the same checks locally before pushing: `docker compose exec api ruff check . && docker compose exec api pytest` for the backend, and the commands in `ml/README.md` for `ml/`.
+
 ## Definition of Ready / Done
 
 **Ready** (can be started): the issue has a clear goal, acceptance criteria and resolved dependencies.
