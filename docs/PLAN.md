@@ -66,6 +66,10 @@ Weaknesses (we admit them openly in the documentation, which looks better than h
 
 Containers: `db` (PostgreSQL), `api` (FastAPI + model), `simulator` (same image, different command), `web` (nginx + built React); `trainer` runs only on demand (profile `train`). On Azure the same images run as Container Apps with a managed PostgreSQL (ADR 0004).
 
+The secured demo adds internal sign-in, administrator-managed accounts and machine registration, and a dedicated simulator identity. Dispatchers retain the current maintenance workflow. Technicians remain assignable service records. Public registration, customer access and email-based password recovery are outside v1.
+
+Delivery order: review the contract with Samuel and Martin (#87), build session handling and the login/account UI (#88 and #89), add API and UI machine management (#90 and #91), then verify the reviewed build via nginx in Compose and Azure (#92).
+
 ## 5. Added value (ordered by value / effort ratio)
 
 | # | Feature | What the instructor sees | Effort | Priority | Who |
@@ -158,7 +162,7 @@ Chapters are written in `docs/report/` in Markdown. At the end Martin merges the
 1. Is the synthetic AI4I 2020 dataset acceptable? (It is a common benchmark, modeled on a real milling machine.)
 2. Form of submission: PDF documentation + repo + live demo? Expected length of the documentation?
 3. The exact date of submission and presentation.
-4. Is login and roles needed in the IS? Assignment 2 does not mention them, we plan without them.
+4. Internal login and roles are included in the secured demo (see §4).
 5. Is documentation and UI in English acceptable?
 
 ## 12. Day one — checklist

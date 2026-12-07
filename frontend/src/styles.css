@@ -56,6 +56,15 @@ main { width: min(100%, 75rem); min-width: 0; padding: clamp(1.25rem, 5vw, 3.5re
 .screen-title { border-block-end: 1px solid var(--color-border); padding-block-end: .85rem; }
 h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17; }
 .empty { padding-block: 1.4rem; color: var(--color-muted-foreground); }
+.rail-account { display: grid; gap: .75rem; justify-items: start; border-top: 1px solid var(--color-rail-selected); margin-top: 1rem; padding-top: 1rem; overflow-wrap: anywhere; }
+.rail-account small { display: block; opacity: .8; }
+.record-form { max-width: 29rem; margin-block: 1.25rem; }
+.record-form fieldset { display: grid; gap: .85rem; justify-items: start; min-inline-size: 0; }
+.record-form legend { font-size: 1.25rem; font-weight: 700; margin-bottom: .6rem; }
+.record-form label { display: grid; gap: .3rem; width: 100%; font-weight: 650; }
+.record-form input, .record-form select { min-height: 2.75rem; padding: .5rem .65rem; background: white; border: 1px solid var(--color-border); font-weight: 400; }
+.record-form small { color: var(--color-muted-foreground); font-weight: 400; }
+.record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .back { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; color: var(--color-primary); text-decoration: underline; }
 
 @media (min-width: 52rem) {
