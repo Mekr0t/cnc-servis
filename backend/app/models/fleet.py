@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -35,9 +35,9 @@ class Machine(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
-    code: Mapped[str] = mapped_column(String(20), unique=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True)
     name: Mapped[str] = mapped_column(String(200))
-    model: Mapped[str] = mapped_column(String(100))
+    model: Mapped[str] = mapped_column(String(120))
     criticality: Mapped[Criticality] = mapped_column(
         pg_enum(Criticality, "criticality")
     )
@@ -54,7 +54,9 @@ class Machine(Base):
     # Incremented when a TOOL_REPLACE work order is completed; the simulator then
     # resets the tool wear of the machine (SPEC §6).
     tool_change_seq: Mapped[int] = mapped_column(server_default=text("0"))
-    installed_at: Mapped[date]
+    installed_at: Mapped[date | None]
+    # Set by POST /machines/{id}/archive; the history stays (SPEC §3).
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[CreatedAt]
 
     customer: Mapped[Customer] = relationship(back_populates="machines")

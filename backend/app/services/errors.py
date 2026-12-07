@@ -50,3 +50,14 @@ class UpstreamError(ServiceError):
     """The upstream service failed, timed out or answered nonsense (502)."""
 
     status_code = 502
+
+
+class InvalidValueError(ServiceError):
+    """A request field refers to something that does not exist (422); the API
+    answers with FastAPI's validation detail for ``field``."""
+
+    status_code = 422
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field

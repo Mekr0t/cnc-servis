@@ -45,7 +45,9 @@ def complete(
         if http_client is None:
             client.close()
     if response.status_code == 429:
-        raise TooManyRequestsError("The language model is rate limited, try again shortly")
+        raise TooManyRequestsError(
+            "The language model is rate limited, try again shortly"
+        )
     if response.status_code >= 400:
         raise UpstreamError(f"The language model returned HTTP {response.status_code}")
     try:

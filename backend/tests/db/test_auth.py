@@ -39,6 +39,9 @@ ADMIN_ONLY = {
     ("get", "/accounts"),
     ("post", "/accounts"),
     ("post", "/accounts/{id}/disable"),
+    ("post", "/machines"),
+    ("patch", "/machines/{id}/record"),
+    ("post", "/machines/{id}/archive"),
 }
 OPERATIONS = sorted(
     (method, path.removeprefix(API))
@@ -122,6 +125,20 @@ def test_anonymous_can_use_only_the_public_endpoints(
     client: TestClient, fakes: Fakes
 ) -> None:
     assert _answering(401, lambda: client) == set(OPERATIONS) - PUBLIC
+
+
+def test_the_assistant_needs_a_sign_in(
+    client: TestClient, sign_in: SignIn, simulator: TestClient
+) -> None:
+    body = {"messages": [{"role": "user", "content": "How is the fleet?"}]}
+
+    assert client.post(f"{API}/assistant/chat", json=body).status_code == 401
+    assert simulator.post(f"{API}/assistant/chat", json=body).status_code == 403
+    # Signed in, it reaches the assistant (503: no GROQ_API_KEY in the tests).
+    assert (
+        sign_in("dispatcher").post(f"{API}/assistant/chat", json=body).status_code
+        != 401
+    )
 
 
 def test_dispatcher_cannot_manage_accounts_or_send_telemetry(

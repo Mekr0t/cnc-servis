@@ -54,7 +54,7 @@ Migrations only through Alembic. Every table has `id` (PK) and `created_at times
 | Table | Columns | Notes |
 |---|---|---|
 | `customers` | `name`, `ico` null, `contact_email`, `contact_phone` null, `address` null | Customers of the service company |
-| `machines` | `customer_id` FK, `code` unique (e.g. `CNC-03`), `name`, `model`, `criticality` enum `A/B/C`, `hourly_downtime_cost_eur` numeric, `quality_variant` enum `L/M/H`, `status` enum, `sim_scenario` enum, `tool_change_seq` int default 0, `installed_at` date | `status`: `ok`, `attention`, `warning`, `critical`, `maintenance`, `offline`. `sim_scenario`: `normal`, `overheat`, `overload`, `power`, `wear` |
+| `machines` | `customer_id` FK, `code` unique, upper case, up to 32 characters (e.g. `CNC-03`), `name`, `model`, `criticality` enum `A/B/C`, `hourly_downtime_cost_eur` numeric, `quality_variant` enum `L/M/H`, `status` enum, `sim_scenario` enum, `tool_change_seq` int default 0, `installed_at` date null, `archived_at` timestamptz null | `status`: `ok`, `attention`, `warning`, `critical`, `maintenance`, `offline`. `sim_scenario`: `normal`, `overheat`, `overload`, `power`, `wear`. `archived_at` is set when the machine is archived (§3, "Machine records"); the history stays |
 | `sensor_readings` | `machine_id` FK, `ts`, `quality_variant`, `air_temp_k`, `process_temp_k`, `rotational_speed_rpm` int, `torque_nm`, `tool_wear_min` int, `source` enum `simulator/manual/import` | Index `(machine_id, ts)` (scanned backwards for the latest). `id` is `bigint`. `quality_variant` is copied from the machine at ingest |
 | `ml_models` | `version`, `task` enum `binary/modes`, `algorithm`, `features` jsonb, `threshold` null, `metrics` jsonb, `artifact_path`, `trained_at`, `is_active` bool | Unique `(version, task)`: one export bundle registers a binary and a modes model with the same `version`. Partial unique index: at most 1 active model per `task` |
 | `predictions` | `reading_id` FK unique (on delete cascade), `machine_id` FK, `model_id` FK, `ts`, `failure_probability`, `is_failure_predicted` bool, `mode_probabilities` jsonb, `derived` jsonb, `top_factors` jsonb null | `derived` = ΔT, power, strain, remaining tool life. `model_id` = the binary model (the modes model has the same `version`). `ts` = the reading's `ts`, index `(machine_id, ts)`. `id` is `bigint` |
@@ -83,9 +83,14 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | `{"status":"ok","db":true,"model_version":"..."}` |
-| GET | `/machines` | List of machines + latest reading, latest prediction, highest priority (for the dashboard) |
+| GET | `/machines` | List of active (not archived) machines + latest reading, latest prediction, highest priority (for the dashboard) |
+| POST | `/machines` | *(admin)* Register a machine: body `MachineInput` `{customer_id, code, name, model, criticality, quality_variant, installed_at?}` → 201 `MachineRecord`; 409 `machine_code_taken`, 422 (also an unknown `customer_id`) |
+| GET | `/machines/archived` | Archived machines `[{id, code, name, archived_at}]`, the latest first |
 | GET | `/machines/{id}` | Machine detail |
-| PATCH | `/machines/{id}` | Change `criticality`, `quality_variant`, `sim_scenario` (demo control) |
+| PATCH | `/machines/{id}` | Change `sim_scenario` (demo control); 409 `machine_archived` |
+| PATCH | `/machines/{id}/record` | *(admin)* Edit the master data: body `MachineEdit` (any of the `MachineInput` fields, at least one; `installed_at: null` clears the date) → `MachineRecord`; 409 `machine_code_taken`, `machine_archived` |
+| POST | `/machines/{id}/archive` | *(admin)* Archive the machine → `MachineRecord`; 409 `machine_has_open_work_orders`; repeating it returns the record |
+| GET | `/customers` | Customers `[{id, name}]` for the machine form |
 | POST | `/machines/{id}/readings` | **Reading ingest** → store reading → prediction → prescription → store everything → return the prediction with recommendations |
 | GET | `/machines/{id}/readings?since=&limit=` | Time series for charts: the latest `limit` readings (default 200), after `since` if given, sorted by `ts` ascending |
 | GET | `/machines/{id}/predictions?since=&limit=` | Probability history: the latest `limit` predictions (default 200), after `since` if given, sorted by `ts` ascending; item format below |
@@ -224,17 +229,25 @@ The full contract (every request and response schema) is the OpenAPI document of
 - `PATCH /work-orders/{id}` to `in_progress` sets `started_at`. Assigning or clearing the technician or the date without a `status` moves a `new`/`planned` work order between those two by the same rule as on creation. Cancelling the work order of a recommendation moves its `accepted` recommendation to `rejected` ("work order cancelled"), so the engine may propose the action again. A `done` or `cancelled` work order cannot change any more (409).
 - `complete`: work order `done` (`completed_at`, `started_at` if missing), its recommendation `done`, machine `sim_scenario = normal`, `TOOL_REPLACE` → `tool_change_seq += 1`, a simulated failure (`offline`) is cleared once no corrective work order of the machine is open, and the machine's `proposed` recommendations expire unless their priority is higher than that of the work order (the machine has just been serviced; new readings propose again if still needed). Any completed work order resets the scenario, not only one that matches it.
 - After every change the machine status is recomputed (§2).
-- `PATCH /machines/{id}` with a new `criticality` also sets its `hourly_downtime_cost_eur` (§5.3).
+- `PATCH /machines/{id}/record` with a new `criticality` also sets `hourly_downtime_cost_eur` (§5.3); an edit that does not change the criticality keeps it.
+
+### Machine records (ARCH-15)
+
+- **Who:** only an admin registers, edits and archives. Dispatchers read `GET /customers` and `GET /machines/archived`; the simulator does neither.
+- **Fields:** `code` is trimmed and stored upper case (`^[A-Z0-9][A-Z0-9-]*$`, up to 32), unique among active and archived machines (409 `machine_code_taken`). `name` and `model` up to 120 characters. An unknown `customer_id` is 422 (`detail` as FastAPI's validation errors, `loc: ["body", "customer_id"]`). A new machine is `ok`, scenario `normal`, no tool changes, no history; its `hourly_downtime_cost_eur` comes from the criticality (§5.3). The system owns status, scenario, tool changes and history.
+- **Archive:** refused with 409 `machine_has_open_work_orders` while a work order is `new`, `planned` or `in_progress`. It sets `archived_at`, expires the machine's `proposed` recommendations and takes the machine out of `GET /machines` (so also out of the simulator's polling) and out of `GET /analytics/fleet` (counts, expected and avoided loss). Readings, predictions, recommendations and work orders stay readable (`GET /machines/{id}` and its series, the lists). Archiving locks the machine row, as ingest, new work orders and accepting a recommendation do, so they cannot interleave.
+- **Archived machine:** a reading, a scenario change, a record edit, a simulated failure, a new work order and accepting a recommendation answer 409 `machine_archived`.
 
 ### Sign-in and roles (ARCH-14)
 
 | Who | How they sign in | What they may do |
 |---|---|---|
 | `admin` | username + password | Everything except sending telemetry |
-| `dispatcher` | username + password | The same without `/accounts` |
-| simulator | `Authorization: Bearer <SIMULATOR_TOKEN>` | `GET /machines`, `POST /machines/{id}/readings` and `/events` |
+| `dispatcher` | username + password | The same without `/accounts` and without registering, editing or archiving machines (`POST /machines`, `PATCH /machines/{id}/record`, `POST /machines/{id}/archive`) |
+| simulator | `Authorization: Bearer <SIMULATOR_TOKEN>` | `GET /machines`, `POST /machines/{id}/readings` and `/events` (active machines only) |
 | anonymous | | `GET /health`, `POST /auth/login` |
 
+- **Assistant:** `POST /assistant/chat` needs a signed-in admin or dispatcher like every business endpoint.
 - **Where it is on:** by default everywhere; `docker-compose.yml` and `.env.example` switch it off (`AUTH_ENABLED=false`), so that the demo starts from a clean clone with two commands and no password in Git. When off, every caller is a local admin and `GET /auth/session` says so.
 - **Errors:** 401 not signed in (or an expired session, a wrong token, invalid credentials), 403 not allowed for the role, or a wrong CSRF token or origin, 429 too many sign-ins.
 - **Session:** the cookie `cnc_session` (HttpOnly, SameSite=Lax, path `/api/v1`, Secure unless `SESSION_COOKIE_SECURE=false`) lasts 8 hours. The DB stores only its hash. Disabling an account, a new password and a new role end all its sessions.

@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
-from app.services.errors import ServiceError
+from app.services.errors import InvalidValueError, ServiceError
 from app.services.model_service import ModelRuntime
 
 API_PREFIX = "/api/v1"
@@ -46,6 +46,13 @@ async def service_error_handler(request: Request, exc: Exception) -> JSONRespons
     return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
 
 
+async def invalid_value_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Like FastAPI's own validation errors: ``detail`` is a list."""
+    assert isinstance(exc, InvalidValueError)
+    error = {"type": "value_error", "loc": ["body", exc.field], "msg": str(exc)}
+    return JSONResponse(status_code=422, content={"detail": [error]})
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     logging.basicConfig(level=settings.log_level.upper())
@@ -59,6 +66,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_exception_handler(ServiceError, service_error_handler)
+    app.add_exception_handler(InvalidValueError, invalid_value_handler)
     app.include_router(api_router, prefix=API_PREFIX)
     return app
 

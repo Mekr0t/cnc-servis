@@ -137,6 +137,7 @@ def _allow(*roles: Role) -> Callable[[Caller], Caller]:
 Admin = Annotated[Caller, Depends(_allow(Role.admin))]
 User = Annotated[Caller, Depends(_allow(Role.admin, Role.dispatcher))]
 
+ADMIN = [Depends(_allow(Role.admin))]
 USER = [Depends(_allow(Role.admin, Role.dispatcher))]
 SIMULATOR = [Depends(_allow(Role.simulator))]
 USER_OR_SIMULATOR = [Depends(_allow(Role.admin, Role.dispatcher, Role.simulator))]

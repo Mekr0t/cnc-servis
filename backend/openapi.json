@@ -231,6 +231,36 @@
         "title": "ActiveModel",
         "type": "object"
       },
+      "ArchivedMachine": {
+        "description": "GET /machines/archived item.",
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "archived_at"
+        ],
+        "title": "ArchivedMachine",
+        "type": "object"
+      },
       "ChatMessage": {
         "properties": {
           "content": {
@@ -532,6 +562,25 @@
         ],
         "title": "Criticality",
         "type": "string"
+      },
+      "Customer": {
+        "description": "GET /customers item: the choices of the machine form.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Customer",
+        "type": "object"
       },
       "DatasetAnalysis": {
         "description": "GET /analytics/dataset.",
@@ -1027,6 +1076,19 @@
       "MachineDetail": {
         "description": "GET /machines/{id}.",
         "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "set once the machine is archived: no readings, out of the fleet",
+            "title": "Archived At"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -1132,9 +1194,101 @@
           "customer_id",
           "model",
           "hourly_downtime_cost_eur",
-          "installed_at"
+          "installed_at",
+          "archived_at"
         ],
         "title": "MachineDetail",
+        "type": "object"
+      },
+      "MachineEdit": {
+        "additionalProperties": false,
+        "description": "Body of PATCH /machines/{id}/record: the fields to change (at least one;\n``installed_at: null`` clears the date).",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Criticality"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "installed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed At"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "quality_variant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityVariant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "MachineEdit",
         "type": "object"
       },
       "MachineEventIn": {
@@ -1187,6 +1341,62 @@
           "ts"
         ],
         "title": "MachineEventOut",
+        "type": "object"
+      },
+      "MachineInput": {
+        "description": "Body of POST /machines. The code is stored upper case.",
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "criticality": {
+            "$ref": "#/components/schemas/Criticality"
+          },
+          "customer_id": {
+            "minimum": 1.0,
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "installed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed At"
+          },
+          "model": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "quality_variant": {
+            "$ref": "#/components/schemas/QualityVariant"
+          }
+        },
+        "required": [
+          "customer_id",
+          "code",
+          "name",
+          "model",
+          "criticality",
+          "quality_variant"
+        ],
+        "title": "MachineInput",
         "type": "object"
       },
       "MachinePrediction": {
@@ -1319,6 +1529,74 @@
           "source"
         ],
         "title": "MachineReading",
+        "type": "object"
+      },
+      "MachineRecord": {
+        "description": "The master data of a machine (POST /machines, PATCH .../record, archive).",
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "criticality": {
+            "$ref": "#/components/schemas/Criticality"
+          },
+          "customer_id": {
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "installed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed At"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "quality_variant": {
+            "$ref": "#/components/schemas/QualityVariant"
+          }
+        },
+        "required": [
+          "id",
+          "customer_id",
+          "code",
+          "name",
+          "model",
+          "criticality",
+          "quality_variant",
+          "installed_at",
+          "archived_at"
+        ],
+        "title": "MachineRecord",
         "type": "object"
       },
       "MachineStatus": {
@@ -2465,39 +2743,16 @@
         "type": "object"
       },
       "UpdateMachine": {
-        "description": "Body of PATCH /machines/{id} (demo control). At least one field.",
+        "additionalProperties": false,
+        "description": "Body of PATCH /machines/{id} (demo control): the simulator scenario only.\nThe record is edited by PATCH /machines/{id}/record.",
         "properties": {
-          "criticality": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Criticality"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "quality_variant": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/QualityVariant"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "sim_scenario": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SimScenario"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/SimScenario"
           }
         },
+        "required": [
+          "sim_scenario"
+        ],
         "title": "UpdateMachine",
         "type": "object"
       },
@@ -3653,6 +3908,60 @@
         ]
       }
     },
+    "/api/v1/customers": {
+      "get": {
+        "description": "Customer ids and names, for assigning a machine.",
+        "operationId": "list_customers_api_v1_customers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Customer"
+                  },
+                  "title": "Response List Customers Api V1 Customers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed for this role, or a wrong CSRF token or origin"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Customers",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "health_api_v1_health_get",
@@ -3763,6 +4072,138 @@
         "tags": [
           "machines"
         ]
+      },
+      "post": {
+        "description": "Register a machine (admin). The code is stored upper case; a taken code is\n409 `machine_code_taken`, an unknown customer 422.",
+        "operationId": "register_machine_api_v1_machines_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed for this role, or a wrong CSRF token or origin"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register Machine",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/machines/archived": {
+      "get": {
+        "description": "Archived machines, the latest first; their history stays readable.",
+        "operationId": "list_archived_machines_api_v1_machines_archived_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArchivedMachine"
+                  },
+                  "title": "Response List Archived Machines Api V1 Machines Archived Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed for this role, or a wrong CSRF token or origin"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Archived Machines",
+        "tags": [
+          "machines"
+        ]
       }
     },
     "/api/v1/machines/{id}": {
@@ -3845,7 +4286,7 @@
         ]
       },
       "patch": {
-        "description": "Change criticality, quality variant or simulator scenario (demo control).\nA new criticality also sets its hourly downtime cost (SPEC §5.3).",
+        "description": "Change the simulator scenario (demo control). 409 `machine_archived`.",
         "operationId": "patch_machine_api_v1_machines__id__patch",
         "parameters": [
           {
@@ -3909,6 +4350,16 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -3929,6 +4380,97 @@
           }
         ],
         "summary": "Patch Machine",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/machines/{id}/archive": {
+      "post": {
+        "description": "Archive a machine (admin): out of the fleet, no more readings, proposed\nrecommendations expire. 409 `machine_has_open_work_orders`; repeating it is\na no-op.",
+        "operationId": "archive_machine_api_v1_machines__id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed for this role, or a wrong CSRF token or origin"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Archive Machine",
         "tags": [
           "machines"
         ]
@@ -4335,6 +4877,16 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4365,6 +4917,107 @@
           }
         ],
         "summary": "Ingest Reading",
+        "tags": [
+          "machines"
+        ]
+      }
+    },
+    "/api/v1/machines/{id}/record": {
+      "patch": {
+        "description": "Edit the master data (admin). A new criticality also sets its hourly\ndowntime cost (SPEC §5.3). 409 `machine_code_taken` or `machine_archived`.",
+        "operationId": "edit_machine_api_v1_machines__id__record_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed for this role, or a wrong CSRF token or origin"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Edit Machine",
         "tags": [
           "machines"
         ]
