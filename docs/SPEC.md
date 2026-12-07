@@ -580,6 +580,8 @@ Stack: Vite + React + TypeScript (strict), React Router, TanStack Query (polling
 
 The session boundary (`/auth/session` and `X-CSRF-Token` on changes) covers the operational screens, including the assistant. Sample mode (`npm run dev`) skips sign-in and the admin-only screens.
 
+**Machine management** *(live mode)*: administrators can add machines from Fleet overview and edit or archive them from Machine detail. The UI explains the `machine_code_taken`, `machine_has_open_work_orders` and `machine_archived` conflicts. The *Archived machines* list on Fleet overview links both human roles to read-only history.
+
 **3D digital twin** (timebox 2 days, fallback 2D SVG): a procedural model made of primitives (bed, table, column, spindle head, tool). No external 3D models.
 
 - tool color: green → red according to `tool_wear_min / 200`

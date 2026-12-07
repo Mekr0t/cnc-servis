@@ -188,19 +188,25 @@ The simulator produces about 100,000 readings a day. Measured locally, one readi
 
 ## 5.4 REST API
 
-The API has the prefix `/api/v1` and 21 endpoints. Table 5.1 groups them by resource.
+The API has the prefix `/api/v1` and 33 endpoints (method and path pairs). Table 5.1 groups them by resource.
 
 | Resource | Endpoints | Purpose |
 |---|---|---|
 | Health | `GET /health` | Database and model status (`model_version`) |
-| Machines | `GET /machines`, `GET/PATCH /machines/{id}` | Fleet overview with the latest reading, prediction and primary recommendation; demo control (scenario, criticality, variant) |
+| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Sign-in with a session cookie and CSRF token, sign-out, the signed-in user |
+| Accounts | `GET/POST /accounts`, `POST /accounts/{id}/disable` | User accounts with the roles admin and dispatcher (admin only) |
+| Machines | `GET /machines`, `GET /machines/{id}`, `GET /machines/archived` | Fleet overview with the latest reading, prediction and primary recommendation; machine detail; archived machines |
+| Machine records | `POST /machines`, `PATCH /machines/{id}/record`, `POST /machines/{id}/archive` | Register, edit and archive a machine (admin only) |
+| Demo control | `PATCH /machines/{id}` | Change the simulator scenario (`sim_scenario`, the only field it accepts) |
 | Telemetry | `POST /machines/{id}/readings`, `GET .../readings`, `GET .../predictions` | Ingest (Section 5.2) and time series for the charts |
 | Prediction | `POST /predict` | What-if: prediction and recommendations for arbitrary inputs; stores nothing |
 | Recommendations | `GET /recommendations`, `POST .../{id}/accept`, `POST .../{id}/reject` | The dispatcher's decision |
 | Work orders | `GET/POST /work-orders`, `PATCH /work-orders/{id}`, `POST .../{id}/complete` | Planning and completing maintenance |
 | Events | `POST /machines/{id}/events` | Simulated failure (optional feature) |
 | Catalog | `GET /actions`, `GET /technicians` | Reference data |
+| Customers | `GET /customers` | Customers for the machine form |
 | Insights | `GET /models`, `GET /analytics/fleet`, `GET /analytics/dataset` | Model comparison and threshold, fleet KPIs (expected and avoided loss), dataset analysis |
+| Assistant | `POST /assistant/chat` | Read-only AI assistant for signed-in users |
 
 *Table 5.1. Overview of the REST API.*
 
