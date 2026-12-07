@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { useMachine } from '@/api/machine-detail';
+import { useModelsReport, type ModelsReport } from '@/api/models';
 import { useWhatIfMachines, useWhatIfPrediction, type WhatIfInput, type WhatIfPrediction } from '@/api/what-if';
 import { decimal, displayDate, euros, probability, signedContribution } from '@/lib/formats';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
@@ -22,7 +23,7 @@ type ReadingKey = 'air_temp_k' | 'process_temp_k' | 'rotational_speed_rpm' | 'to
 type RangeSpec = { key: ReadingKey; label: string; unit: string; min: number; max: number; step: number; hint?: string };
 
 // Observed AI4I input ranges, converted from K for the temperature controls.
-const ranges: RangeSpec[] = [
+const fallbackRanges: RangeSpec[] = [
   { key: 'air_temp_k', label: 'Air temperature', unit: '°C', min: 22.15, max: 31.35, step: 0.05 },
   { key: 'process_temp_k', label: 'Process temperature', unit: '°C', min: 32.55, max: 40.65, step: 0.05 },
   { key: 'rotational_speed_rpm', label: 'Spindle speed', unit: 'rpm', min: 1168, max: 2886, step: 1,
@@ -31,6 +32,31 @@ const ranges: RangeSpec[] = [
   { key: 'tool_wear_min', label: 'Tool wear', unit: 'min', min: 0, max: 253, step: 1,
     hint: 'Service interval ' + TOOL_LIFE_MIN + ' min' },
 ];
+
+function sliderRanges(columns: ModelsReport['input_ranges']['columns'] | undefined): RangeSpec[] {
+  return fallbackRanges.map((range) => {
+    const bounds = columns?.[range.key];
+    if (!bounds || !Number.isFinite(bounds.min) || !Number.isFinite(bounds.max) || bounds.min >= bounds.max
+      || (range.step === 1 && (!Number.isInteger(bounds.min) || !Number.isInteger(bounds.max)))) return range;
+    if (range.unit !== '°C') return { ...range, min: bounds.min, max: bounds.max };
+    return {
+      ...range,
+      min: Number((bounds.min - celsiusOffset).toFixed(2)),
+      max: Number((bounds.max - celsiusOffset).toFixed(2)),
+    };
+  });
+}
+
+function clampInputs(input: WhatIfInput, ranges: RangeSpec[]): WhatIfInput {
+  const bounded = { ...input };
+  for (const { key, unit, min, max } of ranges) {
+    const offset = unit === '°C' ? celsiusOffset : 0;
+    const lower = offset ? Number((min + offset).toFixed(2)) : min;
+    const upper = offset ? Number((max + offset).toFixed(2)) : max;
+    bounded[key] = Math.min(upper, Math.max(lower, input[key]));
+  }
+  return bounded;
+}
 
 const modeLabels: Record<string, string> = {
   HDF: 'Heat dissipation (HDF)', PWF: 'Power (PWF)', OSF: 'Overstrain (OSF)', TWF: 'Tool wear (TWF)',
@@ -151,9 +177,13 @@ function PredictionResult({ result, input }: { result: WhatIfPrediction; input: 
 }
 
 export function WhatIfPage() {
-  const [input, setInput] = useState(initialInput);
+  const [draft, setInput] = useState(initialInput);
   const [debounced, setDebounced] = useState<WhatIfInput>();
-  const current = input === debounced ? debounced : undefined;
+  const models = useModelsReport();
+  const columns = models.data?.input_ranges?.columns;
+  const ranges = useMemo(() => sliderRanges(columns), [columns]);
+  const input = useMemo(() => clampInputs(draft, ranges), [draft, ranges]);
+  const current = !models.isPending && input === debounced ? debounced : undefined;
   const machines = useWhatIfMachines();
   const selectedMachine = useMachine(input.machine_id ?? null, { poll: false });
   const prediction = useWhatIfPrediction(current);

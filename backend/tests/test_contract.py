@@ -36,6 +36,7 @@ SPEC_ENDPOINTS: set[tuple[str, str]] = {
     ("get", "/models"),
     ("get", "/analytics/fleet"),
     ("get", "/analytics/dataset"),
+    ("post", "/assistant/chat"),
 }
 
 READING = {
