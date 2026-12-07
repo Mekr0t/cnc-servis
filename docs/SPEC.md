@@ -74,7 +74,7 @@ Money and hours are `numeric` (12,2 / 6,2), probabilities `double precision`. En
 
 ---
 
-## 3. REST API *(owner: Samuel; contract frozen on 6 Dec)*
+## 3. REST API *(owner: Samuel; baseline contract frozen on 6 Dec)*
 
 Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). Pagination `?limit=&offset=`. The frontend generates its TS types from `/openapi.json` (`npm run gen:api`).
 
@@ -100,6 +100,31 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
 | GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
+
+### Secured demo (proposed in ENG-11)
+
+The [OpenAPI proposal](openapi-secured.json) defines the added operations and their request and response schemas. The API publishes the integrated contract at `/openapi.json` once implemented. Samuel reviews the API and Martin reviews the domain rules before the proposal is finalized.
+
+| Capability | Admin | Dispatcher | Simulator | Anonymous |
+|---|---|---|---|---|
+| Health and sign-in entry point | Yes | Yes | Health only | Yes |
+| Current session and logout | Own session | Own session | — | — |
+| Active fleet, detail and operational reads | Yes | Yes | Active fleet only | — |
+| Scenario, what-if, recommendations and work-order operations | Yes | Yes | — | — |
+| Account list, create and disable | Yes | — | — | — |
+| Customer lookup, machine registration, edit and archive | Yes | — | — | — |
+| Archived machine index, detail and history | Yes | Yes | — | — |
+| Reading ingest and enabled simulation events | — | — | Active machines only | — |
+
+**Sessions and accounts.** Normalize usernames by trimming and lowercasing them before lookup and uniqueness checks. Store passwords with Argon2id and session identifiers as hashes. Issue a revocable session in the HttpOnly, SameSite=Lax `cnc_session` cookie (path `/api/v1`, Secure over HTTPS). Use a fixed eight-hour lifetime. Both login and session lookup return the account, its expiration and a session-bound CSRF token. Browser writes must come from the trusted web origin and send `X-CSRF-Token`. Login has no existing CSRF token, so require JSON, validate the origin and rate-limit attempts with an HTTP 429 response. Mark auth responses `Cache-Control: no-store`. Logout revokes the current session and clears the cookie. Disabling an account, resetting its password or changing its role revokes all its sessions. Reject attempts to disable oneself or the last enabled admin with 409. Provision the first admin and perform resets through an operator command using secrets supplied outside Git. Keep technicians separate from accounts.
+
+**Simulator.** Authenticate the runner using a deployment-specific bearer secret, separate from the human session cookie. Its fleet read returns active machines and its write scope covers simulator readings and enabled simulation events. Configure secrets separately for Compose and Azure. Never include a simulator credential in frontend assets. Keep `GET /health` public for probes. All business endpoints enforce permissions in FastAPI, including when accessed directly.
+
+**Machine fields.** Admins manage the name, code, model, customer, criticality, quality variant and installation date. Codes are canonical uppercase and remain unique across active and archived machines. Unknown customer IDs are invalid (422). Calculate hourly downtime cost from criticality (§5.3) and preserve it on edits unrelated to criticality. New records and the existing seed fleet start active. New records start in the `normal` simulation scenario with zero tool changes and no readings, predictions or recommendations. The system owns operational status, scenario, tool changes and history. The existing `PATCH /machines/{id}` accepts only `sim_scenario` in the secured release. Machine record edits use `PATCH /machines/{id}/record`.
+
+**Archive.** Add nullable `archived_at` to machine detail. Reject archiving while any work order is `new`, `planned` or `in_progress` (`machine_has_open_work_orders`). Serialize archival with work-order creation and telemetry ingest for the same machine. Repeating an archive of an archived machine returns its current record. Archived machines leave the active fleet and simulator polling. Reject ingest, scenario changes, new work orders and recommendation acceptance for an archived machine with 409 (`machine_archived`). Expire remaining proposed recommendations on archive. Keep historical readings, predictions, recommendations and orders accessible from the archived-machine index and existing machine detail.
+
+**Errors.** Return 401 for missing, expired or revoked sessions and invalid credentials. Return 403 for authenticated callers lacking a required role or for a rejected CSRF token or origin. Return 404 for an unknown resource ID. Return 409 with a stable conflict string in `detail` (such as `username_taken` or `machine_code_taken`). Return 422 for invalid field values using FastAPI's validation detail. Clients should use the status and conflict string to show the appropriate action.
 
 ### Example: `POST /api/v1/predict`
 
