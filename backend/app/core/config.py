@@ -1,0 +1,29 @@
+"""Application settings from environment variables (SPEC §8)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(extra="ignore")
+
+    database_url: str = "postgresql+psycopg://cnc:cnc@localhost:5433/cnc"
+    model_dir: Path = Path("/models/current")
+    # metrics.json and eda.json of the training (GET /models, /analytics/dataset)
+    reports_dir: Path = Path("/reports")
+    # Comma-separated list of allowed origins (the Vite dev server by default).
+    cors_origins: str = "http://localhost:5173"
+    log_level: str = "info"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,5 +1,6 @@
 # Development:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
-# Runs db + api (hot reload) + simulator. Run the frontend natively: cd frontend && npm run dev
+# Runs db + api (hot reload); add --profile sim for the simulator (ARCH-08).
+# Run the frontend natively: cd frontend && npm run dev
 services:
   api:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

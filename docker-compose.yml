@@ -1,12 +1,15 @@
 # CNC Servis — demo / "production-like" run:  docker compose up --build
-# Target design from SPEC §1 and §8; Azure deployment in §8.1. Dockerfiles are created in issue ARCH-02 (walking skeleton).
+# Design in SPEC §1 and §8; Azure deployment in §8.1. Training: docker compose --profile train run --rm trainer
 name: cnc-servis
 
 x-backend-env: &backend-env
   DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-cnc}:${POSTGRES_PASSWORD:-cnc}@db:5432/${POSTGRES_DB:-cnc}}
   MODEL_DIR: ${MODEL_DIR:-/models/current}
+  REPORTS_DIR: ${REPORTS_DIR:-/reports}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
   LOG_LEVEL: ${LOG_LEVEL:-info}
+  # entrypoint.sh: alembic upgrade head + seed before the command
+  RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
 
 services:
   db:
@@ -36,6 +39,7 @@ services:
       <<: *backend-env
     volumes:
       - ./ml/artifacts:/models:ro
+      - ./ml/reports:/reports:ro
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
@@ -48,13 +52,17 @@ services:
       retries: 12
       start_period: 20s
 
+  # Behind the "sim" profile until the runner exists (ARCH-08, #22); then the profile goes.
+  #   docker compose --profile sim up
   simulator:
+    profiles: ["sim"]
     build:
       context: .  # root context, same as api
       dockerfile: backend/Dockerfile
       target: api
     command: ["python", "-m", "app.sim.runner"]
     environment:
+      RUN_MIGRATIONS: "false"  # a pure API client, never touches the DB
       API_URL: http://api:8000/api/v1
       SIM_ENABLED: ${SIM_ENABLED:-true}
       SIM_TICK_SECONDS: ${SIM_TICK_SECONDS:-5}
@@ -90,7 +98,11 @@ services:
     volumes:
       - ./ml:/workspace/ml
       - ./data:/workspace/data
-    command: ["python", "ml/src/train.py"]
+    # data/processed/ is git-ignored, so clean first (a fresh clone has no parquet)
+    command:
+      - sh
+      - -c
+      - python ml/src/clean.py && python ml/src/train.py --artifacts-dir ml/artifacts/current
 
 volumes:
   db-data:
