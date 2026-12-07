@@ -70,7 +70,7 @@ Money and hours are `numeric` (12,2 / 6,2), probabilities `double precision`. En
 
 **Machine status** is derived from the highest priority of an open recommendation: P1 → `critical`, P2 → `warning`, P3 → `attention`, none/P4 → `ok`. A work order in `in_progress` with an action that requires downtime → `maintenance`. A simulated failure → `offline`.
 
-**Retention:** with 6 machines and a 5 s tick the simulator produces about 100 thousand readings per day. That is fine for the demo. Optionally add an endpoint or a job that deletes simulated readings older than 24 h (predictions with recommendations are not deleted). On a small managed database (§8.1) this retention job matters more.
+**Retention:** with 6 machines and a 5 s tick the simulator produces about 100 thousand readings per day. Measured locally, a reading with its prediction takes about 1 kB, so roughly 100 MB a day. That is fine for the demo (not implemented). Optionally add an endpoint or a job that deletes simulated readings older than 24 h (predictions with recommendations are not deleted). On a small managed database (§8.1) this retention job matters more.
 
 ---
 
@@ -619,7 +619,8 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 | Level | What | Where | Who |
 |---|---|---|---|
 | Unit | `features.py` (hand-calculated rows), prescriptive engine (S1–S6), simulator generator (ranges, scenarios move the values in the right direction) | `backend/tests/` | Roman, Martin |
-| API | Ingest → prediction → recommendation → accept → work order → complete → `tool_change_seq` | `backend/tests/api/` (TestClient + Postgres in CI) | Samuel |
+| API | Ingest → prediction → recommendation → accept → work order → complete → `tool_change_seq` (fake models) | `backend/tests/db/` (TestClient + Postgres in CI, own `<name>_test` DB) | Samuel |
 | ML | The artifact loads, the prediction has the correct shape, `metadata.json` is valid | `backend/tests/ml/` | Roman |
 | Frontend | `tsc --noEmit`, ESLint, build; optionally Vitest for utilities | CI | Jakub |
-| E2E (manual) | Demo scenario from PLAN §8 on a clean clone, locally and on Azure | Thu 17 Dec | everyone |
+| E2E | `scripts/smoke_test.py`: the demo through the REST API with the real model and the simulator (model loaded, readings, a failure reading, a scenario → recommendation → accept → complete → `ok`). CI job `e2e` runs it after a clean checkout + `docker compose up --build` | CI, any deployment (`--api`) | Samuel |
+| E2E (manual) | Demo scenario from PLAN §8 in the UI on a clean clone, locally and on Azure | Thu 17 Dec | everyone |
