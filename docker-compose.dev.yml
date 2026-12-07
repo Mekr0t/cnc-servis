@@ -1,5 +1,5 @@
 # Development:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
-# Runs db + api (hot reload); add --profile sim for the simulator (ARCH-08).
+# Runs db + api (hot reload) + simulator. Without the simulator: add `--scale simulator=0`.
 # Run the frontend natively: cd frontend && npm run dev
 services:
   api:
