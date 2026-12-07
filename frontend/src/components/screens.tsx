@@ -1,6 +1,6 @@
 import { ArrowLeft, Bot, Factory } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useMatch } from 'react-router-dom';
 import { AssistantPanel } from './assistant-panel';
 import { supportsViewTransitions } from '@/lib/navigation';
@@ -9,7 +9,11 @@ type Section = { path: string; title: string; icon: LucideIcon; lazy?: () => Pro
 
 export function AppLayout({ sections }: { sections: Section[] }) {
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const closeAssistant = useCallback(() => setAssistantOpen(false), []);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeAssistant = useCallback(() => {
+    setAssistantOpen(false);
+    triggerRef.current?.focus();
+  }, []);
   const machineMatch = useMatch('/machines/:id');
   const machineId = machineMatch?.params.id !== undefined && /^\d+$/.test(machineMatch.params.id)
     ? Number(machineMatch.params.id) : null;
@@ -35,7 +39,7 @@ export function AppLayout({ sections }: { sections: Section[] }) {
               </li>
             ))}
             <li>
-              <button type="button" className="rail-button" aria-expanded={assistantOpen}
+              <button type="button" ref={triggerRef} className="rail-button" aria-expanded={assistantOpen}
                 aria-haspopup="dialog" onClick={() => setAssistantOpen((open) => !open)}>
                 <Bot aria-hidden="true" size={18} />
                 Assistant

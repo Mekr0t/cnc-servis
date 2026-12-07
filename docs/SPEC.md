@@ -100,7 +100,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
 | GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added; an `accepted` one counts until its work order is done, because the machine is still at risk), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
-| POST | `/assistant/chat` | Read-only AI assistant: body `{messages, machine_id?}` → `{answer, language, sources, model, context_at}` (§8.2). 503 without `GROQ_API_KEY`, 429 / 502 when Groq is rate limited / failing |
+| POST | `/assistant/chat` | Read-only AI assistant: body `{messages, machine_id?}` → `{answer, sources, model, context_at}` (§8.2). 503 without `GROQ_API_KEY`, 429 / 502 when Groq is rate limited / failing |
 
 ### Example: `POST /api/v1/predict`
 
@@ -186,9 +186,8 @@ One item per stored prediction. `ts` is the timestamp of the reading, `model_ver
 // response 200
 {
   "answer": "CNC-03 (criticality A) has a 72.0 % failure probability, mostly heat dissipation. ...",
-  "language": "en",
   "sources": ["fleet KPIs", "machines overview", "recommendation 12", "work orders", "model rf-2026-12-06"],
-  "model": "llama-3.3-70b-versatile",
+  "model": "openai/gpt-oss-120b",
   "context_at": "2026-12-07T10:00:00Z"
 }
 ```
@@ -515,7 +514,7 @@ Stack: Vite + React + TypeScript (strict), React Router, TanStack Query (polling
 - tool rotation speed: proportional to the rotational speed (scaled)
 - for P1/P2 a pulsing red ring + labels via `<Html>` from drei
 
-**AI assistant panel** (§8.2): an *Assistant* button in the side menu opens a side panel on every page. The conversation lives only in component state (the last 10 messages are sent, at most 1000 characters each); on `/machines/:id` the panel sends that `machine_id` and shows a "Context" hint. It offers example questions (English and Slovak), a typing indicator, an inline error with *Retry* (503, 429, 502 and 404 have their own messages), *Clear conversation*, and a "Based on: …" line from `sources`. Answers are rendered as plain text with simple `- ` bullets, no HTML.
+**AI assistant panel** (§8.2): an *Assistant* button in the side menu opens a side panel on every page. The conversation lives only in component state (the last 10 messages are sent, at most 1000 characters each); on `/machines/:id` the panel sends that `machine_id` and shows a "Context" hint. It offers example questions (English and Slovak), a typing indicator, an inline error with *Retry* (503, 429, 502, 404 and an unreachable server have their own messages), focus returns to the *Assistant* button when the panel closes, and Escape closes the panel only while focus is inside it, *Clear conversation*, and a "Based on: …" line from `sources`. Answers are rendered as plain text with simple `- ` bullets, no HTML.
 
 States of every screen: loading, error (with a *Retry* button), empty data.
 
@@ -542,9 +541,10 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
 | `SIM_FAILURES` | `false` | Simulated failures (could) |
 | `GROQ_API_KEY` | *(empty)* | AI assistant (§8.2). Empty = not configured, `POST /assistant/chat` answers 503. A secret: only in `.env` / Container Apps secrets |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model id |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq model id |
 | `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | OpenAI-compatible API root (API only, not in compose) |
 | `ASSISTANT_TIMEOUT_S` | `20` | Timeout of the Groq call in seconds |
+| `ASSISTANT_REASONING_EFFORT` | `low` | `reasoning_effort` sent to the reasoning model; empty = not sent |
 | `LOG_LEVEL` | `info` | |
 | `RUN_MIGRATIONS` | `true` | api image only: run `alembic upgrade head` + seed in `entrypoint.sh` before the command. The simulator sets `false` |
 
@@ -590,9 +590,11 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 
 - **Data flow:** for every question the API builds a compact JSON snapshot from the existing services (`fleet_kpis`, `list_summaries`, open recommendations, work orders, the model report, and `detail` of `machine_id` when given), puts it into the system prompt (`app/services/assistant/`) and makes **one** call to Groq's OpenAI-compatible `chat/completions`. No tool calling, no RAG, no DB writes, no stored conversations: the client sends the history in `messages`.
 - **Snapshot:** all numbers are copied from the services; every temperature carries K and °C, every probability the fraction and percent, so the LLM never converts. Recommendations are ordered P1 first (at most 30), work orders: open ones (at most 20) plus the 5 latest closed. Of the model report only the headline metrics are kept, with the dummy baseline accuracy next to the accuracy; when the reports are missing the model block is left out.
-- **Language:** only English or Slovak, decided in code from the last user message (`language.py`); the prompt says "Answer in English." / "Answer in Slovak.". Slovak is chosen only on positive evidence that other languages do not share: Slovak-specific letters (`ä č ď ĺ ľ ň ô ŕ š ť ž`) and distinctive Slovak words matched as whole words without diacritics (so "preco je CNC-02 cerveny" is Slovak). The acute vowels `á é í ó ú ý` are shared with French, Spanish, Portuguese and Italian and count for nothing; short words shared with other languages ("si", "ma", "co", "je") are not in the list. Letters outside the Slovak/Czech alphabets (`à è ñ ç ö ü ł`, non-Latin scripts), `¿ ¡` and common English/Spanish/French/Portuguese/Italian/German words count against Slovak; Slovak needs a strictly higher score, everything else (also an empty or numbers-only message) is English. Known limits: Czech, and other Slavic languages that use `č š ž` (Slovenian, Croatian without `ć đ`), may be answered in Slovak; a short Slovak message without diacritics and without a listed word (e.g. "CNC-03 offline?") is answered in English.
+- **Language:** decided by the system prompt only, there is no language detection in code and no `language` field in the response. The prompt says: reply in Slovak if the user's last message is in Slovak, otherwise in English, never in any other language, and keep the names of the app's pages in English as they appear in the UI ("Fleet overview", "Recommendations", "Work orders", "What-if simulator", "Models & data"). After the call the answer is normalized: Unicode hyphens (U+2010 to U+2013) between letters or digits become `-`, so machine codes such as `CNC-02` stay searchable.
+- **Model and reasoning:** the default model `openai/gpt-oss-120b` is a reasoning model, so the request carries `reasoning_effort` from `ASSISTANT_REASONING_EFFORT` (default `low`; empty = not sent). An empty `content` in the Groq response is treated as an upstream error (502).
+- **Snapshot contents:** kept small because the free Groq tier allows 8,000 tokens per minute (only a few questions fit into a minute). Per machine: `id`, `code`, `customer`, `criticality`, `quality_variant`, `status`, the latest reading (one `ts`, °C temperatures, `delta_t_k`, speed, torque, tool wear), the latest prediction (`failure_probability_percent`, `is_failure_predicted`) and a short primary recommendation (`action_name`, `priority`, `deadline_at`). Not included: the machine name, the simulator scenario (a demo control the assistant must not know about), Kelvin temperatures and raw probabilities. Recommendations keep `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `deadline_at` and the `rationale` with the probability in percent only. The model block keeps the dummy baseline accuracy next to the accuracy. Units: temperatures °C, money €, probabilities %.
 - **Read-only:** the assistant cannot accept or reject recommendations or change machines or work orders; it points to the Recommendations and Work orders pages. The snapshot is declared as data, not instructions (notes are written by users).
-- **Limits:** 10 messages of at most 1000 characters, `temperature` 0.2, `max_tokens` 600, timeout `ASSISTANT_TIMEOUT_S`. The Groq free tier has its own rate limits.
+- **Limits:** 10 messages of at most 1000 characters, `temperature` 0.2, `max_tokens` 500, timeout `ASSISTANT_TIMEOUT_S`. The Groq free tier allows 8,000 tokens per minute; when it is exceeded the API answers 429 and the panel shows "Too many questions right now. Try again in a minute."
 - **Errors:** 404 unknown `machine_id`; 422 invalid body (the last message must be from the user); 429 Groq rate limit; 502 Groq error, timeout or malformed answer; 503 `GROQ_API_KEY` not set (checked before any DB work). The key is never logged or returned.
 - **Privacy:** the snapshot (synthetic fleet data) is sent to Groq, a third party. The key lives only on the backend.
 

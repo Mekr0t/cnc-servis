@@ -47,12 +47,8 @@ export function AssistantPanel({ open, onClose, machineId }: {
   const chat = useAssistantChat();
 
   useEffect(() => {
-    if (!open) return undefined;
-    inputRef.current?.focus();
-    const onEscape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [open, onClose]);
+    if (open) inputRef.current?.focus();
+  }, [open]);
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [turns, chat.isPending, chat.isError]);
 
   function ask(history: Turn[]) {
@@ -79,6 +75,14 @@ export function AssistantPanel({ open, onClose, machineId }: {
     }
   }
 
+  // Escape only counts while focus is inside the panel, not on other pages' inputs.
+  function onPanelKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      onClose();
+    }
+  }
+
   function clear() {
     chat.reset();
     setTurns([]);
@@ -90,7 +94,7 @@ export function AssistantPanel({ open, onClose, machineId }: {
   const lastIsUser = turns[turns.length - 1]?.role === 'user';
 
   return (
-    <aside className="assistant-panel" role="dialog" aria-labelledby="assistant-title">
+    <aside className="assistant-panel" role="dialog" aria-labelledby="assistant-title" onKeyDown={onPanelKeyDown}>
       <header className="assistant-head">
         <h2 id="assistant-title"><Bot aria-hidden="true" size={18} /> Assistant</h2>
         <div>

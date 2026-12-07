@@ -229,15 +229,6 @@
             "title": "Context At",
             "type": "string"
           },
-          "language": {
-            "description": "language of the answer, decided from the last user message",
-            "enum": [
-              "en",
-              "sk"
-            ],
-            "title": "Language",
-            "type": "string"
-          },
           "model": {
             "description": "id of the LLM that answered",
             "title": "Model",
@@ -254,7 +245,6 @@
         },
         "required": [
           "answer",
-          "language",
           "sources",
           "model",
           "context_at"

@@ -65,7 +65,7 @@ def test_answer_with_the_live_snapshot(
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["answer"] == "A"
-    assert body["language"] == "en"
+    assert "language" not in body
     assert body["model"] == "fake-llm"
     assert body["context_at"]
     assert "fleet KPIs" in body["sources"]
@@ -74,18 +74,8 @@ def test_answer_with_the_live_snapshot(
     [sent] = groq
     system, user = sent["messages"]
     assert system["role"] == "system" and machine.code in system["content"]
-    assert "Answer in English." in system["content"]
+    assert "Reply in Slovak if the user" in system["content"]
     assert user == {"role": "user", "content": "Which machine is at risk?"}
-
-
-def test_slovak_question(
-    client: TestClient, machine: Machine, groq: list[dict[str, Any]]
-) -> None:
-    r = client.post(URL, json=ask("Ktorý stroj má najvyššie riziko?"))
-
-    assert r.status_code == 200, r.text
-    assert r.json()["language"] == "sk"
-    assert "Answer in Slovak." in groq[0]["messages"][0]["content"]
 
 
 def test_history_is_forwarded(

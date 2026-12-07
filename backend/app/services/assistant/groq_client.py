@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.services.errors import RateLimitError, UnavailableError, UpstreamError
 
 TEMPERATURE = 0.2
-MAX_TOKENS = 600
+MAX_TOKENS = 500
 
 
 def complete(
@@ -28,6 +28,8 @@ def complete(
         "temperature": TEMPERATURE,
         "max_tokens": MAX_TOKENS,
     }
+    if settings.assistant_reasoning_effort:
+        payload["reasoning_effort"] = settings.assistant_reasoning_effort
     headers = {"Authorization": f"Bearer {settings.groq_api_key}"}
     client = http_client or httpx.Client()
     try:

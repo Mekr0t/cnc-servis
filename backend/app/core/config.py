@@ -21,9 +21,16 @@ class Settings(BaseSettings):
     log_level: str = "info"
     # AI assistant on Groq (SPEC §8.2). Empty = not configured (503).
     groq_api_key: str | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     groq_base_url: str = "https://api.groq.com/openai/v1"
     assistant_timeout_s: float = 20.0
+    # reasoning models only (gpt-oss): low|medium|high; empty = not sent
+    assistant_reasoning_effort: str | None = "low"
+
+    @field_validator("assistant_reasoning_effort")
+    @classmethod
+    def _blank_effort_is_none(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
 
     @field_validator("groq_api_key")
     @classmethod

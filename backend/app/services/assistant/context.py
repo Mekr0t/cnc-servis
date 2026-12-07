@@ -2,8 +2,7 @@
 
 A pure function (no DB, HTTP or clock; ``now`` is a parameter), like the
 prescriptive engine. Numbers are copied from the inputs; the only additions are
-the conversions the LLM must not do itself: °C next to every K and percent next
-to every probability.
+the conversions the LLM must not do itself: Kelvin to °C and probability to percent.
 """
 
 from __future__ import annotations
@@ -39,23 +38,28 @@ def percent(p: float) -> float:
 
 
 def _iso(ts: datetime | None) -> str | None:
-    return ts.isoformat() if ts else None
+    return ts.isoformat(timespec="seconds") if ts else None
 
 
 def _fleet(fleet: FleetKpis) -> dict[str, Any]:
     return fleet.model_dump(mode="json")
 
 
-def _machine(m: MachineSummary) -> dict[str, Any]:
+def _machine(
+    m: MachineSummary, deadlines: dict[int, datetime] | None = None
+) -> dict[str, Any]:
+    """Compact on purpose: the free Groq tier allows only 8,000 tokens a minute.
+
+    Left out: the name, the simulator scenario (a demo control the assistant must
+    not know about), Kelvin temperatures and raw probabilities.
+    """
     out: dict[str, Any] = {
         "id": m.id,
         "code": m.code,
-        "name": m.name,
         "customer": m.customer_name,
         "criticality": m.criticality.value,
         "quality_variant": m.quality_variant.value,
         "status": m.status.value,
-        "sim_scenario": m.sim_scenario.value,
     }
     if isinstance(m, MachineDetail):
         out["model"] = m.model
@@ -67,10 +71,9 @@ def _machine(m: MachineSummary) -> dict[str, Any]:
         if r is None
         else {
             "ts": _iso(r.ts),
-            "air_temp_k": r.air_temp_k,
             "air_temp_c": kelvin_to_celsius(r.air_temp_k),
-            "process_temp_k": r.process_temp_k,
             "process_temp_c": kelvin_to_celsius(r.process_temp_k),
+            "delta_t_k": round(r.process_temp_k - r.air_temp_k, 1),
             "rotational_speed_rpm": r.rotational_speed_rpm,
             "torque_nm": r.torque_nm,
             "tool_wear_min": r.tool_wear_min,
@@ -81,8 +84,6 @@ def _machine(m: MachineSummary) -> dict[str, Any]:
         None
         if p is None
         else {
-            "ts": _iso(p.ts),
-            "failure_probability": p.failure_probability,
             "failure_probability_percent": percent(p.failure_probability),
             "is_failure_predicted": p.is_failure_predicted,
         }
@@ -92,9 +93,9 @@ def _machine(m: MachineSummary) -> dict[str, Any]:
         None
         if b is None
         else {
-            "id": b.id,
             "action_name": b.action_name,
             "priority": b.priority.value,
+            "deadline_at": _iso((deadlines or {}).get(b.id)),
         }
     )
     return out
@@ -102,10 +103,9 @@ def _machine(m: MachineSummary) -> dict[str, Any]:
 
 def _recommendation(r: RecommendationOut) -> dict[str, Any]:
     f = r.factors
-    return {
+    out: dict[str, Any] = {
         "id": r.id,
         "machine_code": r.machine_code,
-        "action_code": r.action_code,
         "action_name": r.action_name,
         "is_primary": r.is_primary,
         "priority": r.priority.value,
@@ -115,26 +115,19 @@ def _recommendation(r: RecommendationOut) -> dict[str, Any]:
         "net_benefit_eur": r.net_benefit_eur,
         "deadline_at": _iso(r.deadline_at),
         "rationale": r.rationale,
-        "factors": {
-            "p_failure": f.p_failure,
-            "p_failure_percent": percent(f.p_failure),
-            "most_likely_mode": f.most_likely_mode.value
-            if f.most_likely_mode
-            else None,
-            "downtime_hours": f.downtime_hours,
-            "criticality": f.criticality.value,
-            "hourly_downtime_cost_eur": f.hourly_downtime_cost_eur,
-            "deadline_hours": f.deadline_hours,
-        },
-        "decision_note": r.decision_note,
+        "failure_probability_percent": percent(f.p_failure),
+        "most_likely_mode": f.most_likely_mode.value if f.most_likely_mode else None,
+        "downtime_hours": f.downtime_hours,
     }
+    if r.decision_note:
+        out["decision_note"] = r.decision_note
+    return out
 
 
 def _work_order(w: WorkOrderOut) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "id": w.id,
         "machine_code": w.machine_code,
-        "recommendation_id": w.recommendation_id,
         "technician": w.technician_name,
         "action_name": w.action_name,
         "kind": w.kind.value,
@@ -143,9 +136,10 @@ def _work_order(w: WorkOrderOut) -> dict[str, Any]:
         "planned_for": _iso(w.planned_for),
         "completed_at": _iso(w.completed_at),
         "actual_cost_eur": w.actual_cost_eur,
-        "notes": w.notes,
-        "created_at": _iso(w.created_at),
     }
+    if w.notes:
+        out["notes"] = w.notes
+    return out
 
 
 def _model(report: ModelsReport) -> dict[str, Any]:
@@ -202,11 +196,13 @@ def build_context(
         open_wos[:MAX_OPEN_WORK_ORDERS] + closed_wos[:MAX_RECENT_CLOSED_WORK_ORDERS]
     )
 
+    # the brief of a machine has no deadline; take it from the full recommendation
+    deadlines = {r.id: r.deadline_at for r in recommendations}
     snapshot: dict[str, Any] = {
         "snapshot_at": now.isoformat(),
-        "units": "temperatures in K and °C, money in EUR, probabilities 0-1 and %",
+        "units": "temperatures in °C (delta_t_k in K), money in €, probabilities in %",
         "fleet": _fleet(fleet),
-        "machines": [_machine(m) for m in machines],
+        "machines": [_machine(m, deadlines) for m in machines],
         "recommendations": {
             "shown": len(shown_recos),
             "total": len(recos),
@@ -220,7 +216,7 @@ def build_context(
     }
     sources = ["fleet KPIs"]
     if focus_machine is not None:
-        snapshot["focus_machine"] = _machine(focus_machine)
+        snapshot["focus_machine"] = _machine(focus_machine, deadlines)
         sources.append(f"machine {focus_machine.code}")
     else:
         sources.append("machines overview")

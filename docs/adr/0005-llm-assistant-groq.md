@@ -10,11 +10,12 @@ Dispatchers want to ask the system in plain words ("which machine is most at ris
 
 ## Decision
 
-1. **Provider:** Groq through its OpenAI-compatible `chat/completions` API (default model `llama-3.3-70b-versatile`, free tier), called with `httpx`, no new dependency. Base URL, model and timeout are settings.
+1. **Provider:** Groq through its OpenAI-compatible `chat/completions` API (default model `openai/gpt-oss-120b`, free tier), called with `httpx`, no new dependency. Base URL, model and timeout are settings.
 2. **Context injection instead of tool calling:** per question the backend builds one JSON snapshot of the system from the existing services and puts it into the system prompt; one LLM call, no tool loop, no RAG, no vector store. The snapshot is a pure function (`build_context`), so it is unit tested without a DB or an LLM.
 3. **Read-only by construction:** the LLM has no tools and the endpoint writes nothing; conversations are not stored (the client sends the history).
-4. **The code decides what the LLM must not:** the answer language (English or Slovak only; a deterministic heuristic on the last user message that needs Slovak-specific letters or words, so other languages fall back to English, see SPEC §8.2), unit conversions (°C and % are put into the snapshot) and the model baseline (the dummy accuracy always sits next to the accuracy).
+4. **The code decides what the LLM must not:** unit conversions (°C and % are put into the snapshot) and the model baseline (the dummy accuracy always sits next to the accuracy). The answer language is decided by the system prompt only (Slovak if the last user message is Slovak, otherwise English, never another language, page names kept in English); an earlier heuristic in code (`language.py`) was removed because the prompt rule worked on the project's data and removes a second source of truth and the `language` field from the contract.
 5. **The key lives only on the backend** (`GROQ_API_KEY`, Container Apps secret on Azure); without it the endpoint answers 503 and the rest of the system is unaffected.
+6. **Model choice:** `openai/gpt-oss-120b`. It was compared live on the project's data with `qwen/qwen3.8-27b`: gpt-oss answered faster (0.4-1.0 s against 1.0-1.9 s), kept the English page names in Slovak answers, and correctly refused an unknown machine and a request to change data. The previous default `llama-3.3-70b-versatile` is not offered on the account. gpt-oss is a reasoning model, so `reasoning_effort` is sent (`low` by default, setting `ASSISTANT_REASONING_EFFORT`) and `max_tokens` is 500; an empty answer is reported as 502.
 
 ## Alternatives considered
 
@@ -27,5 +28,5 @@ Dispatchers want to ask the system in plain words ("which machine is most at ris
 
 - The snapshot (synthetic data from the simulator) is sent to a third party. This is acceptable only because the data is synthetic; real customer data would need another provider or a local model.
 - Answers can still be wrong: the prompt forbids inventing numbers but cannot prove it. The UI shows the `sources` list.
-- The free tier is rate limited (429 is passed on) and adds an external dependency and latency of a few seconds.
+- The free tier allows 8,000 tokens per minute, so the snapshot is kept compact (see SPEC §8.2) and only a few questions fit into a minute; the rate limit (429) is passed on with a friendly message. The external API is also a dependency that can fail (502).
 - The snapshot size grows with the fleet; the limits in `context.py` (30 recommendations, 20 open work orders) keep it bounded, and tool calling would be the next step for a bigger fleet.

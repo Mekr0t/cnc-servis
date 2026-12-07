@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -157,11 +158,14 @@ def test_numbers_are_copied_and_temperatures_converted() -> None:
     assert snap["fleet"]["open_recommendations_by_priority"]["P1"] == 1
     [m] = snap["machines"]
     r = m["latest_reading"]
-    assert (r["air_temp_k"], r["air_temp_c"]) == (303.45, 30.3)
-    assert (r["process_temp_k"], r["process_temp_c"]) == (311.65, 38.5)
+    assert (r["air_temp_c"], r["process_temp_c"], r["delta_t_k"]) == (30.3, 38.5, 8.2)
+    assert "air_temp_k" not in r and "process_temp_k" not in r
     assert (r["rotational_speed_rpm"], r["torque_nm"]) == (1310, 52.3)
-    assert m["latest_prediction"]["failure_probability"] == 0.72
-    assert m["latest_prediction"]["failure_probability_percent"] == 72.0
+    assert m["latest_prediction"] == {
+        "failure_probability_percent": 72.0,
+        "is_failure_predicted": True,
+    }
+    assert "sim_scenario" not in m and "name" not in m
 
 
 def test_recommendations_p1_first_with_rationale_and_factors() -> None:
@@ -172,8 +176,8 @@ def test_recommendations_p1_first_with_rationale_and_factors() -> None:
     assert [i["priority"] for i in items] == ["P1", "P1", "P2", "P3"]
     assert [i["id"] for i in items[:2]] == [4, 2]  # larger net benefit first
     assert items[0]["rationale"] == "because 4"
-    assert items[0]["factors"]["p_failure_percent"] == 72.0
-    assert items[0]["factors"]["most_likely_mode"] == "HDF"
+    assert items[0]["failure_probability_percent"] == 72.0
+    assert items[0]["most_likely_mode"] == "HDF"
     assert "recommendation 4" in sources
 
 
@@ -207,18 +211,35 @@ def test_focus_machine_and_sources() -> None:
     assert sources[:2] == ["fleet KPIs", "machine CNC-03"]
 
 
-def test_prompt_contains_snapshot_and_language_rule() -> None:
+def test_prompt_contains_snapshot_and_language_rules() -> None:
     snap, _ = ctx()
 
-    sk = build_system_prompt(snap, "sk")
-    en = build_system_prompt(snap, "en")
-    assert "Answer in Slovak." in sk and "Answer in English." not in sk
-    assert "Answer in English." in en
-    assert "CNC-03" in en and "read-only" in en
+    prompt = build_system_prompt(snap)
+    assert "Reply in Slovak if the user's last message is in Slovak" in prompt
+    assert "otherwise in English" in prompt and "any other language" in prompt
+    assert '"Recommendations"' in prompt and '"What-if simulator"' in prompt
+    assert "CNC-03" in prompt and "read-only" in prompt
+    assert "overheat" not in prompt  # the simulator scenario stays hidden
+
+
+def test_primary_recommendation_deadline_comes_from_the_recommendation() -> None:
+    snap, _ = ctx(recommendations=[reco(7)])
+
+    assert snap["machines"][0]["primary_recommendation"] == {
+        "action_name": "Check coolant",
+        "priority": "P1",
+        "deadline_at": (NOW + timedelta(hours=4)).isoformat(),
+    }
+
+
+def test_snapshot_of_six_machines_is_small() -> None:
+    machines = [machine(i) for i in range(1, 7)]
+    snap, _ = ctx(machines=machines)
+
+    assert len(json.dumps(snap, ensure_ascii=False, separators=(",", ":"))) <= 3500
 
 
 def test_model_block_keeps_dummy_baseline_and_drops_curves() -> None:
-    import json
     from pathlib import Path
 
     reports = Path(__file__).resolve().parents[3] / "ml" / "reports" / "metrics.json"

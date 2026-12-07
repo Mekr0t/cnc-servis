@@ -38,8 +38,22 @@ def test_request_and_answer() -> None:
         "model": "m-1",
         "messages": MESSAGES,
         "temperature": 0.2,
-        "max_tokens": 600,
+        "max_tokens": 500,
+        "reasoning_effort": "low",
     }
+
+
+def test_reasoning_effort_can_be_switched_off() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    settings = Settings(groq_api_key="k", assistant_reasoning_effort="")
+    assert settings.assistant_reasoning_effort is None
+    complete(settings, MESSAGES, client(handler))
+    assert "reasoning_effort" not in seen["body"]
 
 
 def test_not_configured() -> None:
@@ -74,6 +88,8 @@ def test_timeout() -> None:
         httpx.Response(200, text="not json"),
         httpx.Response(200, json={"choices": []}),
         httpx.Response(200, json={"choices": [{"message": {"content": "  "}}]}),
+        httpx.Response(200, json={"choices": [{"message": {"content": ""}}]}),
+        httpx.Response(200, json={"choices": [{"message": {"content": None}}]}),
     ],
 )
 def test_malformed(response: httpx.Response) -> None:

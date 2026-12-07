@@ -19,7 +19,7 @@ from app.services.assistant.context import (
     MAX_RECOMMENDATIONS,
     build_context,
 )
-from app.services.assistant.language import detect_language
+from app.services.assistant.normalize import normalize_answer
 from app.services.assistant.prompt import build_system_prompt
 from app.services.errors import UnavailableError
 
@@ -51,7 +51,6 @@ def chat(
 ) -> ChatResponse:
     if not settings.groq_api_key:
         raise UnavailableError("Assistant is not configured")
-    language = detect_language(request.messages[-1].content)
 
     focus: MachineDetail | None = None
     if request.machine_id is not None:
@@ -86,13 +85,13 @@ def chat(
         now=now,
     )
     messages = [
-        {"role": "system", "content": build_system_prompt(snapshot, language)},
+        {"role": "system", "content": build_system_prompt(snapshot)},
         *({"role": m.role, "content": m.content} for m in request.messages),
     ]
     answer, model = groq_client.complete(settings, messages, http_client)
+    answer = normalize_answer(answer)
     return ChatResponse(
         answer=answer,
-        language=language,
         sources=sources,
         model=model,
         context_at=now,

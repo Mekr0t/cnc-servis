@@ -501,12 +501,6 @@ export interface components {
              */
             context_at: string;
             /**
-             * Language
-             * @description language of the answer, decided from the last user message
-             * @enum {string}
-             */
-            language: "en" | "sk";
-            /**
              * Model
              * @description id of the LLM that answered
              */

@@ -42,9 +42,6 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
-    language: Literal["en", "sk"] = Field(
-        description="language of the answer, decided from the last user message"
-    )
     sources: list[str] = Field(
         description="human-readable list of the data the answer could use"
     )
