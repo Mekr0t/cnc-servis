@@ -17,8 +17,8 @@ def complete(
     settings: Settings,
     messages: list[dict[str, str]],
     http_client: httpx.Client | None = None,
-) -> tuple[str, str]:
-    """One chat completion: returns (answer, model id). The key is never logged."""
+) -> tuple[str, str, bool]:
+    """One chat completion: returns (answer, model id, truncated); no key logging."""
     if not settings.groq_api_key:
         raise UnavailableError("Assistant is not configured")
     url = f"{settings.groq_base_url.rstrip('/')}/chat/completions"
@@ -52,10 +52,11 @@ def complete(
         body = response.json()
         answer = body["choices"][0]["message"]["content"]
         model = body.get("model") or settings.groq_model
+        truncated = body["choices"][0].get("finish_reason") == "length"
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise UpstreamError(
             "The language model returned a malformed response"
         ) from None
     if not isinstance(answer, str) or not answer.strip():
         raise UpstreamError("The language model returned an empty answer")
-    return answer.strip(), str(model)
+    return answer.strip(), str(model), truncated

@@ -12,8 +12,9 @@ export const MAX_HISTORY = 10;
 
 function isResponse(value: unknown): value is AssistantChatResponse {
   if (typeof value !== 'object' || value === null) return false;
-  const { answer, sources, model, context_at } = value as Record<string, unknown>;
+  const { answer, sources, model, context_at, truncated } = value as Record<string, unknown>;
   return typeof answer === 'string' && answer.length > 0
+    && typeof truncated === 'boolean'
     && Array.isArray(sources) && sources.every((source) => typeof source === 'string')
     && typeof model === 'string' && typeof context_at === 'string' && Number.isFinite(Date.parse(context_at));
 }

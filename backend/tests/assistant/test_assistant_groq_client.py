@@ -31,7 +31,7 @@ def test_request_and_answer() -> None:
             200, json={"model": "m-1-x", "choices": [{"message": {"content": " ok "}}]}
         )
 
-    assert complete(SETTINGS, MESSAGES, client(handler)) == ("ok", "m-1-x")
+    assert complete(SETTINGS, MESSAGES, client(handler)) == ("ok", "m-1-x", False)
     assert seen["url"] == "https://api.groq.com/openai/v1/chat/completions"
     assert seen["auth"] == "Bearer secret-key"
     assert seen["body"] == {
@@ -95,3 +95,11 @@ def test_timeout() -> None:
 def test_malformed(response: httpx.Response) -> None:
     with pytest.raises(UpstreamError):
         complete(SETTINGS, MESSAGES, client(lambda r: response))
+
+
+def test_finish_reason_length_means_truncated() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        choice = {"message": {"content": "cut"}, "finish_reason": "length"}
+        return httpx.Response(200, json={"choices": [choice]})
+
+    assert complete(SETTINGS, MESSAGES, client(handler)) == ("cut", "m-1", True)

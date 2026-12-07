@@ -5,10 +5,18 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 MAX_MESSAGES = 10
 MAX_MESSAGE_CHARS = 1000
+# An answer the API returned must fit back in as history (max_tokens 500).
+MAX_ASSISTANT_MESSAGE_CHARS = 4000
 
 
 class ChatMessage(BaseModel):
@@ -16,9 +24,17 @@ class ChatMessage(BaseModel):
     content: Annotated[
         str,
         StringConstraints(
-            strip_whitespace=True, min_length=1, max_length=MAX_MESSAGE_CHARS
+            strip_whitespace=True, min_length=1, max_length=MAX_ASSISTANT_MESSAGE_CHARS
         ),
     ]
+
+    @model_validator(mode="after")
+    def _user_limit(self) -> ChatMessage:
+        if self.role == "user" and len(self.content) > MAX_MESSAGE_CHARS:
+            raise ValueError(
+                f"a user message must have at most {MAX_MESSAGE_CHARS} characters"
+            )
+        return self
 
 
 class ChatRequest(BaseModel):
@@ -47,3 +63,6 @@ class ChatResponse(BaseModel):
     )
     model: str = Field(description="id of the LLM that answered")
     context_at: datetime = Field(description="time of the data snapshot")
+    truncated: bool = Field(
+        default=False, description="the model hit its token limit: the answer is cut"
+    )

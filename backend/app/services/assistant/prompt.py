@@ -37,7 +37,9 @@ dummy baseline accuracy.
 9. Reply in Slovak if the user's last message is in Slovak, otherwise in English. \
 Never reply in any other language. Keep the names of the app's pages in English \
 exactly as they appear in the UI: "Fleet overview", "Recommendations", "Work orders", \
-"What-if simulator", "Models & data"."""
+"What-if simulator", "Models & data".
+10. Plain text only: use "- " bullets for lists; no bold, no italics, \
+no headings, no tables, no code blocks."""
 
 
 def build_system_prompt(snapshot: dict[str, Any]) -> str:

@@ -510,6 +510,12 @@ export interface components {
              * @description human-readable list of the data the answer could use
              */
             sources: string[];
+            /**
+             * Truncated
+             * @description the model hit its token limit: the answer is cut
+             * @default false
+             */
+            truncated: boolean;
         };
         /** ClassCount */
         ClassCount: {

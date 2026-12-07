@@ -100,7 +100,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
 | GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added; an `accepted` one counts until its work order is done, because the machine is still at risk), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
-| POST | `/assistant/chat` | Read-only AI assistant: body `{messages, machine_id?}` → `{answer, sources, model, context_at}` (§8.2). 503 without `GROQ_API_KEY`, 429 / 502 when Groq is rate limited / failing |
+| POST | `/assistant/chat` | Read-only AI assistant: body `{messages, machine_id?}` → `{answer, sources, model, context_at, truncated}` (§8.2). 503 without `GROQ_API_KEY`, 429 / 502 when Groq is rate limited / failing |
 
 ### Example: `POST /api/v1/predict`
 
@@ -181,14 +181,16 @@ One item per stored prediction. `ts` is the timestamp of the reading, `model_ver
 ### Example: `POST /api/v1/assistant/chat`
 
 ```json
-// request: 1-10 messages (each 1-1000 characters), the last one from the user
+// request: 1-10 messages, the last one from the user; a user message has 1-1000 characters,
+// an assistant message (history the client sends back) 1-4000
 { "messages": [{"role": "user", "content": "Which machine is most at risk?"}], "machine_id": null }
 // response 200
 {
   "answer": "CNC-03 (criticality A) has a 72.0 % failure probability, mostly heat dissipation. ...",
   "sources": ["fleet KPIs", "machines overview", "recommendation 12", "work orders", "model rf-2026-12-06"],
   "model": "openai/gpt-oss-120b",
-  "context_at": "2026-12-07T10:00:00Z"
+  "context_at": "2026-12-07T10:00:00Z",
+  "truncated": false
 }
 ```
 
@@ -514,7 +516,7 @@ Stack: Vite + React + TypeScript (strict), React Router, TanStack Query (polling
 - tool rotation speed: proportional to the rotational speed (scaled)
 - for P1/P2 a pulsing red ring + labels via `<Html>` from drei
 
-**AI assistant panel** (§8.2): an *Assistant* button in the side menu opens a side panel on every page. The conversation lives only in component state (the last 10 messages are sent, at most 1000 characters each); on `/machines/:id` the panel sends that `machine_id` and shows a "Context" hint. It offers example questions (English and Slovak), a typing indicator, an inline error with *Retry* (503, 429, 502, 404 and an unreachable server have their own messages), focus returns to the *Assistant* button when the panel closes, and Escape closes the panel only while focus is inside it, *Clear conversation*, and a "Based on: …" line from `sources`. Answers are rendered as plain text with simple `- ` bullets, no HTML.
+**AI assistant panel** (§8.2): an *Assistant* button in the side menu opens a side panel on every page. The conversation lives only in component state (the last 10 messages are sent; the input is limited to 1000 characters, answers sent back as history may be longer); on `/machines/:id` the panel sends that `machine_id` and shows a "Context" hint. It offers example questions (English and Slovak), a typing indicator, an inline error with *Retry* (503, 429, 502, 404 and an unreachable server have their own messages), focus returns to the *Assistant* button when the panel closes, and Escape closes the panel only while focus is inside it, *Clear conversation*, and a "Based on: …" line from `sources`. Answers are rendered as plain text with simple `- ` bullets, no HTML; when `truncated` is true a muted "The answer was cut short." line follows the answer.
 
 States of every screen: loading, error (with a *Retry* button), empty data.
 
@@ -599,8 +601,11 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
   - `model`: `winner`, `threshold_pct`, `test` (`f1`, `pr_auc`, `recall`, `precision`, `accuracy`, `dummy_baseline_accuracy`), `recall_per_mode`.
   - **Glossary in the rules:** TWF tool wear failure, HDF heat dissipation failure, PWF power failure, OSF overstrain failure, RNF random failure; P1–P4 priority (P1 most urgent); criticality A/B/C (A most critical); variant L/M/H (product quality low/medium/high). The model is told to use these meanings and not to expand other abbreviations (it once expanded HDF as "high-damage failure").
   - **Measured size** (`len()` in characters, 2026-12-07): the system prompt of the running demo (6 machines, 1 open recommendation, no work orders, model block) went from 5,614 characters (rules 1,536 + snapshot 4,053) with one JSON object per record to 3,519 (rules 1,841 + snapshot 1,653). A busier fixture in `tests/assistant/test_assistant_context.py` (6 machines each with a reading, a prediction and a primary recommendation; 6 recommendations, four with rationales from the engine's template (174–192 characters) plus an alternative and a tool-life rationale in the §5.4 format; 3 open work orders; the model block) is 3,364 characters of snapshot and 5,230 of system prompt; the tests fail above 3,700 and 5,600.
+- **Reading and the DB connection:** all open work orders (new, planned, in_progress) and open recommendations (proposed, accepted) are read by status (up to 1,000 each) and counted before `build_context` caps them (priority order for recommendations, newest first for work orders; the 5 newest closed work orders are read separately). The session is closed right after the snapshot is built, so no DB connection is held while waiting for Groq.
+- **Plain text:** rule 10 of the prompt asks for plain text, `- ` bullets, no bold, headings or tables, because the panel does not render Markdown (it adds about 100 characters to the rules; the size limits of the tests still hold).
+- **Sign-in (#95):** once sign-in (#95) lands, the assistant endpoint must require a signed-in user (`dependencies=USER`) and use #95's 429 error class instead of the local one.
 - **Read-only:** the assistant cannot accept or reject recommendations or change machines or work orders; it points to the Recommendations and Work orders pages. The snapshot is declared as data, not instructions (notes are written by users).
-- **Limits:** 10 messages of at most 1000 characters, `temperature` 0.2, `max_tokens` 500, timeout `ASSISTANT_TIMEOUT_S`. The Groq free tier allows 8,000 tokens per minute; when it is exceeded the API answers 429 and the panel shows "Too many questions right now. Try again in a minute."
+- **Limits:** 10 messages, a user message of at most 1000 characters and an assistant message (history) of at most 4000, so every answer the API can return (`max_tokens` 500) fits back in; `temperature` 0.2, `max_tokens` 500 (reasoning counts too: when Groq reports `finish_reason` `length` the response has `truncated: true`), timeout `ASSISTANT_TIMEOUT_S`. The Groq free tier allows 8,000 tokens per minute; when it is exceeded the API answers 429 and the panel shows "Too many questions right now. Try again in a minute."
 - **Errors:** 404 unknown `machine_id`; 422 invalid body (the last message must be from the user); 429 Groq rate limit; 502 Groq error, timeout or malformed answer; 503 `GROQ_API_KEY` not set (checked before any DB work). The key is never logged or returned.
 - **Privacy:** the snapshot (synthetic fleet data) is sent to Groq, a third party. The key lives only on the backend.
 

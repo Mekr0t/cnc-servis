@@ -342,6 +342,14 @@ def test_prompt_contains_snapshot_and_rules() -> None:
     assert "overheat" not in prompt  # the simulator scenario stays hidden
 
 
+def test_prompt_demands_plain_text() -> None:
+    prompt = build_system_prompt(ctx()[0])
+
+    assert "Plain text only" in prompt
+    assert '"- " bullets' in prompt and "no bold" in prompt
+    assert "no headings" in prompt and "no tables" in prompt
+
+
 def test_prompt_defines_the_abbreviations() -> None:
     prompt = build_system_prompt(ctx()[0])
 

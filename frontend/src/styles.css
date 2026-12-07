@@ -485,7 +485,7 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
 .assistant-who { font-size: .75rem; font-weight: 700; text-transform: uppercase; color: var(--color-muted-foreground); }
 .assistant-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-bullets { padding-inline-start: 1.2rem; list-style: disc; overflow-wrap: anywhere; }
-.assistant-sources { font-size: .8rem; color: var(--color-muted-foreground); }
+.assistant-sources, .assistant-truncated { font-size: .8rem; color: var(--color-muted-foreground); }
 .assistant-typing { color: var(--color-muted-foreground); letter-spacing: .2em; animation: assistant-pulse 1.2s ease-in-out infinite; }
 @keyframes assistant-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .assistant-typing { animation: none; } }

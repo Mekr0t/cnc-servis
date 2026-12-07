@@ -165,7 +165,7 @@
       "ChatMessage": {
         "properties": {
           "content": {
-            "maxLength": 1000,
+            "maxLength": 4000,
             "minLength": 1,
             "title": "Content",
             "type": "string"
@@ -241,6 +241,12 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "truncated": {
+            "default": false,
+            "description": "the model hit its token limit: the answer is cut",
+            "title": "Truncated",
+            "type": "boolean"
           }
         },
         "required": [

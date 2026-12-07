@@ -8,5 +8,6 @@ export function getSampleAssistantAnswer(request: AssistantChatRequest): Assista
     sources: ['fleet summary (sample)', 'open recommendations (sample)'],
     model: 'sample-mock',
     context_at: new Date().toISOString(),
+    truncated: false,
   };
 }

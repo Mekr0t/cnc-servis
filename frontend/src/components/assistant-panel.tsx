@@ -7,7 +7,7 @@ import {
 import type { AssistantMessage } from '@/api/assistant';
 import { Button } from './ui/button';
 
-type Turn = AssistantMessage & { sources?: string[] };
+type Turn = AssistantMessage & { sources?: string[]; truncated?: boolean };
 
 const EXAMPLES = [
   'Which machine is most at risk right now?',
@@ -55,7 +55,8 @@ export function AssistantPanel({ open, onClose, machineId }: {
     const messages = history.slice(-MAX_HISTORY).map(({ role, content }) => ({ role, content }));
     chat.mutate({ messages, machine_id: machineId }, {
       onSuccess: (response) => setTurns([...history,
-        { role: 'assistant', content: response.answer, sources: response.sources }]),
+        { role: 'assistant', content: response.answer, sources: response.sources,
+          truncated: response.truncated }]),
     });
   }
 
@@ -122,6 +123,7 @@ export function AssistantPanel({ open, onClose, machineId }: {
           <div key={index} className="assistant-turn" data-role={turn.role}>
             <span className="assistant-who">{turn.role === 'user' ? 'You' : 'Assistant'}</span>
             <MessageText text={turn.content} />
+            {turn.truncated && <p className="assistant-truncated">The answer was cut short.</p>}
             {turn.sources && turn.sources.length > 0 && (
               <p className="assistant-sources">Based on: {turn.sources.join(', ')}</p>
             )}
