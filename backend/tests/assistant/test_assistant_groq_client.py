@@ -10,7 +10,7 @@ import pytest
 
 from app.core.config import Settings
 from app.services.assistant.groq_client import complete
-from app.services.errors import RateLimitError, UnavailableError, UpstreamError
+from app.services.errors import TooManyRequestsError, UnavailableError, UpstreamError
 
 SETTINGS = Settings(groq_api_key="secret-key", groq_model="m-1", assistant_timeout_s=3)
 MESSAGES = [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}]
@@ -62,7 +62,7 @@ def test_not_configured() -> None:
 
 
 def test_rate_limit() -> None:
-    with pytest.raises(RateLimitError):
+    with pytest.raises(TooManyRequestsError):
         complete(SETTINGS, MESSAGES, client(lambda r: httpx.Response(429)))
 
 

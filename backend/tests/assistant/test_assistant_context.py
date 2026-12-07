@@ -101,6 +101,7 @@ def machine(
             "model": "VF-2",
             "hourly_downtime_cost_eur": 400.0,
             "installed_at": date(2024, 1, 1),
+            "archived_at": None,
         }
         return MachineDetail.model_validate(data)
     return MachineSummary.model_validate(data)

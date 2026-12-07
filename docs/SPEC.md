@@ -54,7 +54,7 @@ Migrations only through Alembic. Every table has `id` (PK) and `created_at times
 | Table | Columns | Notes |
 |---|---|---|
 | `customers` | `name`, `ico` null, `contact_email`, `contact_phone` null, `address` null | Customers of the service company |
-| `machines` | `customer_id` FK, `code` unique (e.g. `CNC-03`), `name`, `model`, `criticality` enum `A/B/C`, `hourly_downtime_cost_eur` numeric, `quality_variant` enum `L/M/H`, `status` enum, `sim_scenario` enum, `tool_change_seq` int default 0, `installed_at` date | `status`: `ok`, `attention`, `warning`, `critical`, `maintenance`, `offline`. `sim_scenario`: `normal`, `overheat`, `overload`, `power`, `wear` |
+| `machines` | `customer_id` FK, `code` unique, upper case, up to 32 characters (e.g. `CNC-03`), `name`, `model`, `criticality` enum `A/B/C`, `hourly_downtime_cost_eur` numeric, `quality_variant` enum `L/M/H`, `status` enum, `sim_scenario` enum, `tool_change_seq` int default 0, `installed_at` date null, `archived_at` timestamptz null | `status`: `ok`, `attention`, `warning`, `critical`, `maintenance`, `offline`. `sim_scenario`: `normal`, `overheat`, `overload`, `power`, `wear`. `archived_at` is set when the machine is archived (§3, "Machine records"); the history stays |
 | `sensor_readings` | `machine_id` FK, `ts`, `quality_variant`, `air_temp_k`, `process_temp_k`, `rotational_speed_rpm` int, `torque_nm`, `tool_wear_min` int, `source` enum `simulator/manual/import` | Index `(machine_id, ts)` (scanned backwards for the latest). `id` is `bigint`. `quality_variant` is copied from the machine at ingest |
 | `ml_models` | `version`, `task` enum `binary/modes`, `algorithm`, `features` jsonb, `threshold` null, `metrics` jsonb, `artifact_path`, `trained_at`, `is_active` bool | Unique `(version, task)`: one export bundle registers a binary and a modes model with the same `version`. Partial unique index: at most 1 active model per `task` |
 | `predictions` | `reading_id` FK unique (on delete cascade), `machine_id` FK, `model_id` FK, `ts`, `failure_probability`, `is_failure_predicted` bool, `mode_probabilities` jsonb, `derived` jsonb, `top_factors` jsonb null | `derived` = ΔT, power, strain, remaining tool life. `model_id` = the binary model (the modes model has the same `version`). `ts` = the reading's `ts`, index `(machine_id, ts)`. `id` is `bigint` |
@@ -62,6 +62,8 @@ Migrations only through Alembic. Every table has `id` (PK) and `created_at times
 | `recommendations` | `prediction_id` FK, `machine_id` FK, `action_code` FK, `priority` enum `P1–P4`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `deadline_at`, `rationale` text, `factors` jsonb, `is_primary` bool, `status` enum, `miss_count` int default 0, `decided_at` null, `decision_note` null, `updated_at` | `status`: `proposed`, `accepted`, `rejected`, `expired`, `done`. At most 1 open (`proposed`/`accepted`) per (machine, action) pair |
 | `technicians` | `name`, `specialization`, `email`, `active` | |
 | `work_orders` | `machine_id` FK, `recommendation_id` FK null unique, `technician_id` FK null, `action_code` FK, `kind` enum, `priority`, `status` enum, `planned_for` null, `started_at` null, `completed_at` null, `actual_cost_eur` null, `notes` null | `kind`: `preventive`, `corrective`, `inspection`, `parameter_change`. `status`: `new`, `planned`, `in_progress`, `done`, `cancelled` |
+| `accounts` | `username` unique, lowercase, `password_hash`, `role` enum `admin/dispatcher`, `disabled_at` null | Users who sign in (§3). Technicians are not users |
+| `account_sessions` | `account_id` FK (on delete cascade), `token_hash` unique, `expires_at` | One signed-in browser; signing out deletes the row |
 | `machine_events` *(could)* | `machine_id`, `type` (`failure`), `mode`, `ts` | Only with `SIM_FAILURES=true` |
 
 **Seed** (Martin prepares the values, Samuel writes them into the seed script): 3 customers, 6 machines (`CNC-01` to `CNC-06`, a mix of criticality A/B/C and variants L/M/H), 3 technicians, the action catalog from §5.2. The values are in `backend/app/seed/data.py`. `python -m app.seed` (run by `entrypoint.sh` after the migrations) inserts each group (catalog, customers + machines, technicians) only when its table is empty, so it never overwrites data changed through the API; changed seed values apply after `docker compose down -v`.
@@ -74,16 +76,21 @@ Money and hours are `numeric` (12,2 / 6,2), probabilities `double precision`. En
 
 ---
 
-## 3. REST API *(owner: Samuel; contract frozen on 6 Dec)*
+## 3. REST API *(owner: Samuel; baseline contract frozen on 6 Dec)*
 
 Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). Pagination `?limit=&offset=`. The frontend generates its TS types from `/openapi.json` (`npm run gen:api`).
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health` | `{"status":"ok","db":true,"model_version":"..."}` |
-| GET | `/machines` | List of machines + latest reading, latest prediction, highest priority (for the dashboard) |
+| GET | `/machines` | List of active (not archived) machines + latest reading, latest prediction, highest priority (for the dashboard) |
+| POST | `/machines` | *(admin)* Register a machine: body `MachineInput` `{customer_id, code, name, model, criticality, quality_variant, installed_at?}` → 201 `MachineRecord`; 409 `machine_code_taken`, 422 (also an unknown `customer_id`) |
+| GET | `/machines/archived` | Archived machines `[{id, code, name, archived_at}]`, the latest first |
 | GET | `/machines/{id}` | Machine detail |
-| PATCH | `/machines/{id}` | Change `criticality`, `quality_variant`, `sim_scenario` (demo control) |
+| PATCH | `/machines/{id}` | Change `sim_scenario` (demo control); 409 `machine_archived` |
+| PATCH | `/machines/{id}/record` | *(admin)* Edit the master data: body `MachineEdit` (any of the `MachineInput` fields, at least one; `installed_at: null` clears the date) → `MachineRecord`; 409 `machine_code_taken`, `machine_archived` |
+| POST | `/machines/{id}/archive` | *(admin)* Archive the machine → `MachineRecord`; 409 `machine_has_open_work_orders`; repeating it returns the record |
+| GET | `/customers` | Customers `[{id, name}]` for the machine form |
 | POST | `/machines/{id}/readings` | **Reading ingest** → store reading → prediction → prescription → store everything → return the prediction with recommendations |
 | GET | `/machines/{id}/readings?since=&limit=` | Time series for charts: the latest `limit` readings (default 200), after `since` if given, sorted by `ts` ascending |
 | GET | `/machines/{id}/predictions?since=&limit=` | Probability history: the latest `limit` predictions (default 200), after `since` if given, sorted by `ts` ascending; item format below |
@@ -99,8 +106,36 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/technicians` | Technicians |
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
 | GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added; an `accepted` one counts until its work order is done, because the machine is still at risk), avoided loss (sum of the positive `net_benefit_eur` of completed ones) |
+| POST | `/auth/login` | Body: `{username, password}` → starts a session (cookie), returns `{account, expires_at, csrf_token}` |
+| GET | `/auth/session` | The signed-in user, the same response as `/auth/login` |
+| POST | `/auth/logout` | Ends the session (204) |
+| GET | `/accounts` | *(admin)* User accounts |
+| POST | `/accounts` | *(admin)* Body: `{username, password, role}` → new account; 409 `username_taken` |
+| POST | `/accounts/{id}/disable` | *(admin)* The user is signed out and cannot sign in (204); 409 `cannot_disable_self`, `last_admin` |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
 | POST | `/assistant/chat` | Read-only AI assistant: body `{messages, machine_id?}` → `{answer, sources, model, context_at, truncated}` (§8.2). 503 without `GROQ_API_KEY`, 429 / 502 when Groq is rate limited / failing |
+
+### Secured demo (capabilities by role)
+
+The operations and their schemas are in `backend/openapi.json`; sessions, CSRF, accounts and the simulator token are specified in §3 (Sign-in and roles).
+
+| Capability | Admin | Dispatcher | Simulator | Anonymous |
+|---|---|---|---|---|
+| Health and sign-in entry point | Yes | Yes | Health only | Yes |
+| Current session and logout | Own session | Own session | — | — |
+| Active fleet, detail and operational reads | Yes | Yes | Active fleet only | — |
+| Scenario, what-if, recommendations and work-order operations | Yes | Yes | — | — |
+| Account list, create and disable | Yes | — | — | — |
+| Customer lookup, machine registration, edit and archive | Yes | — | — | — |
+| Archived machine index, detail and history | Yes | Yes | — | — |
+| Reading ingest and enabled simulation events | — | — | Active machines only | — |
+
+
+**Machine fields.** Admins manage the name, code, model, customer, criticality, quality variant and installation date. Codes are canonical uppercase and remain unique across active and archived machines. Unknown customer IDs are invalid (422). Calculate hourly downtime cost from criticality (§5.3) and preserve it on edits unrelated to criticality. New records and the existing seed fleet start active. New records start in the `normal` simulation scenario with zero tool changes and no readings, predictions or recommendations. The system owns operational status, scenario, tool changes and history. The existing `PATCH /machines/{id}` accepts only `sim_scenario` in the secured release. Machine record edits use `PATCH /machines/{id}/record`.
+
+**Archive.** Add nullable `archived_at` to machine detail. Reject archiving while any work order is `new`, `planned` or `in_progress` (`machine_has_open_work_orders`). Serialize archival with work-order creation and telemetry ingest for the same machine. Repeating an archive of an archived machine returns its current record. Archived machines leave the active fleet and simulator polling. Reject ingest, scenario changes, new work orders and recommendation acceptance for an archived machine with 409 (`machine_archived`). Expire remaining proposed recommendations on archive. Keep historical readings, predictions, recommendations and orders accessible from the archived-machine index and existing machine detail.
+
+**Errors.** Return 401 for missing, expired or revoked sessions and invalid credentials. Return 403 for authenticated callers lacking a required role or for a rejected CSRF token or origin. Return 404 for an unknown resource ID. Return 409 with a stable conflict string in `detail` (such as `username_taken` or `machine_code_taken`). Return 422 for invalid field values using FastAPI's validation detail. Clients should use the status and conflict string to show the appropriate action.
 
 ### Example: `POST /api/v1/predict`
 
@@ -216,7 +251,39 @@ The full contract (every request and response schema) is the OpenAPI document of
 - `PATCH /work-orders/{id}` to `in_progress` sets `started_at`. Assigning or clearing the technician or the date without a `status` moves a `new`/`planned` work order between those two by the same rule as on creation. Cancelling the work order of a recommendation moves its `accepted` recommendation to `rejected` ("work order cancelled"), so the engine may propose the action again. A `done` or `cancelled` work order cannot change any more (409).
 - `complete`: work order `done` (`completed_at`, `started_at` if missing), its recommendation `done`, machine `sim_scenario = normal`, `TOOL_REPLACE` → `tool_change_seq += 1`, a simulated failure (`offline`) is cleared once no corrective work order of the machine is open, and the machine's `proposed` recommendations expire unless their priority is higher than that of the work order (the machine has just been serviced; new readings propose again if still needed). Any completed work order resets the scenario, not only one that matches it.
 - After every change the machine status is recomputed (§2).
-- `PATCH /machines/{id}` with a new `criticality` also sets its `hourly_downtime_cost_eur` (§5.3).
+- `PATCH /machines/{id}/record` with a new `criticality` also sets `hourly_downtime_cost_eur` (§5.3); an edit that does not change the criticality keeps it.
+
+### Machine records (ARCH-15)
+
+- **Who:** only an admin registers, edits and archives. Dispatchers read `GET /customers` and `GET /machines/archived`; the simulator does neither.
+- **Fields:** `code` is trimmed and stored upper case (`^[A-Z0-9][A-Z0-9-]*$`, up to 32), unique among active and archived machines (409 `machine_code_taken`). `name` and `model` up to 120 characters. An unknown `customer_id` is 422 (`detail` as FastAPI's validation errors, `loc: ["body", "customer_id"]`). A new machine is `ok`, scenario `normal`, no tool changes, no history; its `hourly_downtime_cost_eur` comes from the criticality (§5.3). The system owns status, scenario, tool changes and history.
+- **Archive:** refused with 409 `machine_has_open_work_orders` while a work order is `new`, `planned` or `in_progress`. It sets `archived_at`, expires the machine's `proposed` recommendations and takes the machine out of `GET /machines` (so also out of the simulator's polling) and out of `GET /analytics/fleet` (counts, expected and avoided loss). Readings, predictions, recommendations and work orders stay readable (`GET /machines/{id}` and its series, the lists). Archiving locks the machine row, as ingest, new work orders and accepting a recommendation do, so they cannot interleave.
+- **Archived machine:** a reading, a scenario change, a record edit, a simulated failure, a new work order and accepting a recommendation answer 409 `machine_archived`.
+
+### Sign-in and roles (ARCH-14)
+
+| Who | How they sign in | What they may do |
+|---|---|---|
+| `admin` | username + password | Everything except sending telemetry |
+| `dispatcher` | username + password | The same without `/accounts` and without registering, editing or archiving machines (`POST /machines`, `PATCH /machines/{id}/record`, `POST /machines/{id}/archive`) |
+| simulator | `Authorization: Bearer <SIMULATOR_TOKEN>` | `GET /machines`, `POST /machines/{id}/readings` and `/events` (active machines only) |
+| anonymous | | `GET /health`, `POST /auth/login` |
+
+- **Assistant:** `POST /assistant/chat` needs a signed-in admin or dispatcher like every business endpoint.
+- **Where it is on:** by default everywhere; `docker-compose.yml` and `.env.example` switch it off (`AUTH_ENABLED=false`), so that the demo starts from a clean clone with two commands and no password in Git. When off, every caller is a local admin and `GET /auth/session` says so.
+- **Errors:** 401 not signed in (or an expired session, a wrong token, invalid credentials), 403 not allowed for the role, or a wrong CSRF token or origin, 429 too many sign-ins.
+- **Session:** the cookie `cnc_session` (HttpOnly, SameSite=Lax, path `/api/v1`, Secure unless `SESSION_COOKIE_SECURE=false`) lasts 8 hours. The DB stores only its hash. Disabling an account, a new password and a new role end all its sessions.
+- **CSRF:** a request with the cookie that changes something must carry the `csrf_token` of the session in `X-CSRF-Token`. A request with an `Origin` header must come from `TRUSTED_ORIGINS`; this applies to the sign-in, too.
+- **Passwords:** at least 12 characters, stored as Argon2id hashes. After 10 failed sign-ins a username is blocked for up to 5 minutes. The counter is in memory, because the API runs in one process.
+- **Accounts:** there are no default ones. The operator creates the first admin and resets passwords in the api container; the command asks for the password:
+
+```bash
+docker compose exec api python -m app.accounts create NAME            # an admin; --role dispatcher
+docker compose exec api python -m app.accounts reset-password NAME
+docker compose exec api python -m app.accounts set-role NAME dispatcher
+```
+
+On Azure: `az containerapp exec -g rg-cnc-servis -n api --command "python -m app.accounts create NAME"`.
 
 ---
 
@@ -508,6 +575,10 @@ Stack: Vite + React + TypeScript (strict), React Router, TanStack Query (polling
 | `/what-if` | What-if simulator | Sliders for the 6 inputs + machine selection → `POST /predict` (debounce 300 ms) → probability gauge, modes, recommendations, 2D/3D twin; marked limits (ΔT 8.6 K, speed 1,380, power 3,500 / 9,000 W) |
 | `/models` | Models & data | 2 required visualizations (from `/analytics/dataset`), algorithm comparison table, confusion matrix, PR curve, active model and threshold |
 | `/actions` | Action catalog | Read-only |
+| `/login` | Sign in | Username and password. A protected link is restored after sign-in when opened without a session or when the session expires. After explicit sign-out, the next sign-in opens Fleet overview. Sample mode skips sign-in. |
+| `/accounts` | Accounts | *(admin)* List, create and disable accounts; other roles see an access-denied screen |
+
+The session boundary (`/auth/session` and `X-CSRF-Token` on changes) covers the operational screens, including the assistant. Sample mode (`npm run dev`) skips sign-in and the admin-only screens.
 
 **3D digital twin** (timebox 2 days, fallback 2D SVG): a procedural model made of primitives (bed, table, column, spindle head, tool). No external 3D models.
 
@@ -538,6 +609,10 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
 | `REPORTS_DIR` | `/reports` | `metrics.json` and `eda.json` of the training (`GET /models`, `GET /analytics/dataset`), copied into the image |
 | `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
+| `AUTH_ENABLED` | `true` (Compose: `false`) | Sign-in (§3) |
+| `SIMULATOR_TOKEN` | *(empty)* | api + simulator: the shared secret of the simulator, at least 32 characters. Required with `AUTH_ENABLED=true`, otherwise no readings arrive |
+| `SESSION_COOKIE_SECURE` | `true` (Compose: `false`) | Send the session cookie only over HTTPS |
+| `TRUSTED_ORIGINS` | `http://localhost:8080,http://localhost:5173` | The web addresses that may send changes. On Azure the address of the `web` app |
 | `API_URL` | `http://api:8000/api/v1` | simulator only: base URL of the API (on Azure the internal FQDN of the `api` app) |
 | `SIM_ENABLED` | `true` | Enable the simulator |
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |
@@ -606,7 +681,7 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
   - **Measured size** (`len()` in characters, 2026-12-07): the system prompt of the running demo (6 machines, 1 open recommendation, no work orders, model block) went from 5,614 characters (rules 1,536 + snapshot 4,053) with one JSON object per record to 3,519 (rules 1,841 + snapshot 1,653). A busier fixture in `tests/assistant/test_assistant_context.py` (6 machines each with a reading, a prediction and a primary recommendation; 6 recommendations, four with rationales from the engine's template (174–192 characters) plus an alternative and a tool-life rationale in the §5.4 format; 3 open work orders; the model block) is 3,364 characters of snapshot and 5,230 of system prompt; the tests fail above 3,700 and 5,600.
 - **Reading and the DB connection:** all open work orders (new, planned, in_progress) and open recommendations (proposed, accepted) are read by status (up to 1,000 each) and counted before `build_context` caps them (priority order for recommendations, newest first for work orders; the 5 newest closed work orders are read separately). The session is closed right after the snapshot is built, so no DB connection is held while waiting for Groq.
 - **Plain text:** rule 10 of the prompt asks for plain text, `- ` bullets, no bold, headings or tables, because the panel does not render Markdown (it adds about 100 characters to the rules; the size limits of the tests still hold).
-- **Sign-in (#95):** once sign-in (#95) lands, the assistant endpoint must require a signed-in user (`dependencies=USER`) and use #95's 429 error class instead of the local one.
+- **Sign-in:** the assistant endpoint requires a signed-in user (§3), like every business endpoint.
 - **Read-only:** the assistant cannot accept or reject recommendations or change machines or work orders; it points to the Recommendations and Work orders pages. The snapshot is declared as data, not instructions (notes are written by users).
 - **Limits:** 10 messages, a user message of at most 1000 characters and an assistant message (history) of at most 4000, so every answer the API can return (`max_tokens` 500) fits back in; `temperature` 0.2, `max_tokens` 500 (reasoning counts too: when Groq reports `finish_reason` `length` the response has `truncated: true`), timeout `ASSISTANT_TIMEOUT_S`. The Groq free tier allows 8,000 tokens per minute; when it is exceeded the API answers 429 and the panel shows "Too many questions right now. Try again in a minute."
 - **Errors:** 404 unknown `machine_id`; 422 invalid body (the last message must be from the user); 429 Groq rate limit; 502 Groq error, timeout or malformed answer; 503 `GROQ_API_KEY` not set (checked before any DB work). The key is never logged or returned.

@@ -8,6 +8,8 @@ uvicorn[standard]==0.55.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
 httpx==0.29.0
+# Password hashes (Argon2id)
+argon2-cffi==25.1.0
 
 # Database
 SQLAlchemy==2.1.10

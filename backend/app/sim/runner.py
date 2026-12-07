@@ -40,9 +40,10 @@ MAX_BACKOFF_SECONDS = 30.0
 
 
 class SimSettings(BaseSettings):
-    model_config = SettingsConfigDict(extra="ignore")
+    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
 
     api_url: str = "http://localhost:8000/api/v1"
+    simulator_token: str = ""  # the same as in the API (SPEC §3, sign-in)
     sim_enabled: bool = True
     sim_tick_seconds: float = 5.0
     sim_wear_scale: float = 0.2
@@ -249,6 +250,11 @@ class Runner:
             done += 1
 
 
+def auth_headers(settings: SimSettings) -> dict[str, str]:
+    token = settings.simulator_token
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -266,7 +272,9 @@ def main() -> None:
         settings.sim_wear_scale,
         settings.sim_failures,
     )
-    with httpx.Client(base_url=settings.api_url, timeout=10.0) as client:
+    with httpx.Client(
+        base_url=settings.api_url, timeout=10.0, headers=auth_headers(settings)
+    ) as client:
         Runner(settings, client).run()
 
 

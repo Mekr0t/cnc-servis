@@ -344,13 +344,15 @@ def test_fleet_overview_lists_the_latest_data(
     assert all(m["latest_reading"] is None for m in others)
 
 
-def test_patch_machine_criticality_sets_the_downtime_cost(
+def test_patch_machine_changes_only_the_scenario(
     client: TestClient, machine: Machine
 ) -> None:
-    r = client.patch(f"{API}/machines/{machine.id}", json={"criticality": "A"})
+    r = client.patch(f"{API}/machines/{machine.id}", json={"sim_scenario": "wear"})
+    assert (r.status_code, r.json()["sim_scenario"]) == (200, "wear")
 
-    assert r.status_code == 200, r.text
-    assert (r.json()["criticality"], r.json()["hourly_downtime_cost_eur"]) == ("A", 250)
+    for body in ({"criticality": "A"}, {"sim_scenario": "wear", "criticality": "A"}):
+        r = client.patch(f"{API}/machines/{machine.id}", json=body)
+        assert r.status_code == 422, body
 
 
 def test_unknown_machine_is_404(client: TestClient) -> None:
