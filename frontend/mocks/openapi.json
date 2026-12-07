@@ -1,0 +1,1907 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CNC Servis development fixtures",
+    "version": "0.1.0",
+    "description": "Temporary examples based on SPEC §3. The live response contract is tracked in issue #5."
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Service status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    },
+                    "db": {
+                      "type": "boolean"
+                    },
+                    "model_version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "db",
+                    "model_version"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/fleet": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Fleet indicators",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "machine_counts_by_status": {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "attention": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "warning": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "critical": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "maintenance": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "offline": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "attention",
+                        "warning",
+                        "critical",
+                        "maintenance",
+                        "offline"
+                      ]
+                    },
+                    "open_recommendations_by_priority": {
+                      "type": "object",
+                      "properties": {
+                        "P1": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "P2": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "P3": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "P4": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "P1",
+                        "P2",
+                        "P3",
+                        "P4"
+                      ]
+                    },
+                    "risk_eur": {
+                      "type": "number"
+                    },
+                    "avoided_loss_eur": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "machine_counts_by_status",
+                    "open_recommendations_by_priority",
+                    "risk_eur",
+                    "avoided_loss_eur"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machines": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Dashboard machine summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "customer_name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "ok",
+                          "attention",
+                          "warning",
+                          "critical",
+                          "maintenance",
+                          "offline"
+                        ]
+                      },
+                      "latest_prediction": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "failure_probability": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "required": [
+                              "failure_probability"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "primary_recommendation": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "action_name": {
+                                "type": "string"
+                              },
+                              "priority": {
+                                "type": "string",
+                                "enum": [
+                                  "P1",
+                                  "P2",
+                                  "P3",
+                                  "P4"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "action_name",
+                              "priority"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "code",
+                      "customer_name",
+                      "status",
+                      "latest_prediction",
+                      "primary_recommendation"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machines/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Machine detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sim_scenario": {
+                    "type": "string",
+                    "enum": [
+                      "normal",
+                      "overheat",
+                      "overload",
+                      "power",
+                      "wear"
+                    ]
+                  }
+                },
+                "required": [
+                  "sim_scenario"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Machine with the updated simulator scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machines/{id}/readings": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "get": {
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MachineReading history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MachineReading"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/machines/{id}/predictions": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "get": {
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MachinePrediction history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MachinePrediction"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recommendations": {
+      "get": {
+        "parameters": [
+          {
+            "name": "machine_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "proposed",
+                "accepted",
+                "rejected",
+                "expired",
+                "done"
+              ]
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "P1",
+                "P2",
+                "P3",
+                "P4"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DispatchRecommendation list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DispatchRecommendation"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders": {
+      "get": {
+        "parameters": [
+          {
+            "name": "machine_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "DispatchWorkOrder list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DispatchWorkOrder"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/technicians": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "DispatchTechnician list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DispatchTechnician"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recommendations/{id}/accept": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptRecommendation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of dispatcher action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchWorkOrder"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recommendations/{id}/reject": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRecommendation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of dispatcher action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchRecommendation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of dispatcher action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchWorkOrder"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/{id}/complete": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteWorkOrder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result of dispatcher action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchWorkOrder"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predict": {
+      "post": {
+        "operationId": "predict_what_if",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stateless prediction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfPrediction"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models": {
+      "get": {
+        "operationId": "get_models",
+        "responses": {
+          "200": {
+            "description": "Analysis report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/dataset": {
+      "get": {
+        "operationId": "get_dataset_analysis",
+        "responses": {
+          "200": {
+            "description": "Analysis report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetAnalysis"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MachineDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "code": {
+            "type": "string"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "attention",
+              "warning",
+              "critical",
+              "maintenance",
+              "offline"
+            ]
+          },
+          "sim_scenario": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "overheat",
+              "overload",
+              "power",
+              "wear"
+            ]
+          },
+          "tool_change_seq": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "customer_name",
+          "status",
+          "sim_scenario"
+        ]
+      },
+      "MachineReading": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "air_temp_k": {
+            "type": "number"
+          },
+          "process_temp_k": {
+            "type": "number"
+          },
+          "rotational_speed_rpm": {
+            "type": "integer"
+          },
+          "torque_nm": {
+            "type": "number"
+          },
+          "tool_wear_min": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ts",
+          "air_temp_k",
+          "process_temp_k",
+          "rotational_speed_rpm",
+          "torque_nm",
+          "tool_wear_min"
+        ]
+      },
+      "MachinePrediction": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failure_probability": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "mode_probabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "top_factors": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "feature": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "contribution": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "feature",
+                    "value",
+                    "contribution"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_failure_predicted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ts",
+          "failure_probability",
+          "threshold",
+          "mode_probabilities",
+          "is_failure_predicted"
+        ]
+      },
+      "MachineRecommendation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "machine_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action_name": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "accepted",
+              "rejected",
+              "expired",
+              "done"
+            ]
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "action_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "machine_id",
+          "priority",
+          "status",
+          "rationale"
+        ]
+      },
+      "MachineWorkOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "machine_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action_name": {
+            "type": "string"
+          },
+          "technician_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "planned",
+              "in_progress",
+              "done",
+              "cancelled"
+            ]
+          },
+          "planned_for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "machine_id",
+          "priority",
+          "status",
+          "planned_for",
+          "completed_at"
+        ]
+      },
+      "DispatchRecommendation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MachineRecommendation"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "risk_eur": {
+                "type": "number"
+              },
+              "action_cost_eur": {
+                "type": "number"
+              },
+              "net_benefit_eur": {
+                "type": "number"
+              },
+              "deadline_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "machine_code": {
+                "type": "string"
+              },
+              "decision_note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "factors": {
+                "type": "object",
+                "properties": {
+                  "downtime_hours": {
+                    "type": "number"
+                  },
+                  "criticality": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  }
+                },
+                "required": []
+              }
+            },
+            "required": [
+              "risk_eur",
+              "action_cost_eur",
+              "net_benefit_eur",
+              "deadline_at"
+            ]
+          }
+        ]
+      },
+      "DispatchWorkOrder": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MachineWorkOrder"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "technician_id": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "recommendation_id": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "machine_code": {
+                "type": "string"
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "actual_cost_eur": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "technician_id"
+            ]
+          }
+        ]
+      },
+      "DispatchTechnician": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "AcceptRecommendation": {
+        "type": "object",
+        "properties": {
+          "technician_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "planned_for": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": []
+      },
+      "RejectRecommendation": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "UpdateWorkOrder": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "planned",
+              "in_progress",
+              "cancelled"
+            ]
+          },
+          "technician_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planned_for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "CompleteWorkOrder": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "string"
+          },
+          "actual_cost_eur": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": []
+      },
+      "WhatIfInput": {
+        "type": "object",
+        "properties": {
+          "machine_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "quality_variant": {
+            "type": "string",
+            "enum": [
+              "L",
+              "M",
+              "H"
+            ]
+          },
+          "air_temp_k": {
+            "type": "number"
+          },
+          "process_temp_k": {
+            "type": "number"
+          },
+          "rotational_speed_rpm": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "torque_nm": {
+            "type": "number"
+          },
+          "tool_wear_min": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "quality_variant",
+          "air_temp_k",
+          "process_temp_k",
+          "rotational_speed_rpm",
+          "torque_nm",
+          "tool_wear_min"
+        ]
+      },
+      "WhatIfRecommendation": {
+        "type": "object",
+        "properties": {
+          "action_code": {
+            "type": "string"
+          },
+          "is_primary": {
+            "type": "boolean"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4"
+            ]
+          },
+          "risk_eur": {
+            "type": "number"
+          },
+          "action_cost_eur": {
+            "type": "number"
+          },
+          "net_benefit_eur": {
+            "type": "number"
+          },
+          "deadline_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rationale": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_code",
+          "is_primary",
+          "priority",
+          "risk_eur",
+          "action_cost_eur",
+          "net_benefit_eur",
+          "deadline_at",
+          "rationale"
+        ]
+      },
+      "WhatIfPrediction": {
+        "type": "object",
+        "properties": {
+          "model_version": {
+            "type": "string"
+          },
+          "failure_probability": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "is_failure_predicted": {
+            "type": "boolean"
+          },
+          "mode_probabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "derived": {
+            "type": "object",
+            "properties": {
+              "delta_t_k": {
+                "type": "number"
+              },
+              "power_w": {
+                "type": "number"
+              },
+              "strain_min_nm": {
+                "type": "number"
+              },
+              "tool_life_remaining_min": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "delta_t_k",
+              "power_w",
+              "strain_min_nm",
+              "tool_life_remaining_min"
+            ]
+          },
+          "top_factors": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "feature": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "contribution": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "feature",
+                    "value",
+                    "contribution"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "P1",
+                  "P2",
+                  "P3",
+                  "P4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WhatIfRecommendation"
+            }
+          }
+        },
+        "required": [
+          "model_version",
+          "failure_probability",
+          "threshold",
+          "is_failure_predicted",
+          "mode_probabilities",
+          "derived",
+          "recommendations"
+        ]
+      },
+      "DatasetPoint": {
+        "type": "object",
+        "properties": {
+          "rpm": {
+            "type": "number"
+          },
+          "torque": {
+            "type": "number"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "failure": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          }
+        },
+        "required": [
+          "rpm",
+          "torque",
+          "mode",
+          "failure"
+        ]
+      },
+      "DatasetAnalysis": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "object",
+            "properties": {
+              "rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failure_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failure_rate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "dummy_accuracy": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "rows",
+              "failure_count",
+              "failure_rate",
+              "dummy_accuracy"
+            ]
+          },
+          "class_distribution": {
+            "type": "object",
+            "properties": {
+              "classes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "failure": {
+                      "type": "integer",
+                      "enum": [
+                        0,
+                        1
+                      ]
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "percent": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "failure",
+                    "label",
+                    "percent"
+                  ]
+                }
+              },
+              "modes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "label",
+                    "mode"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "classes",
+              "modes"
+            ]
+          },
+          "mode_colors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "speed_torque": {
+            "type": "object",
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DatasetPoint"
+                }
+              },
+              "isolines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "power_w": {
+                      "type": "number"
+                    },
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rpm": {
+                            "type": "number"
+                          },
+                          "torque": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "rpm",
+                          "torque"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "power_w",
+                    "points"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "points",
+              "isolines"
+            ]
+          }
+        },
+        "required": [
+          "summary",
+          "class_distribution",
+          "mode_colors",
+          "speed_torque"
+        ]
+      },
+      "PrecisionRecallCurve": {
+        "type": "object",
+        "properties": {
+          "precision": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "recall": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "required": [
+          "precision",
+          "recall"
+        ]
+      },
+      "TestScores": {
+        "type": "object",
+        "properties": {
+          "accuracy": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "brier": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "f1": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "pr_auc": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "precision": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "recall": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "accuracy",
+          "brier",
+          "f1",
+          "pr_auc",
+          "precision",
+          "recall",
+          "threshold"
+        ]
+      },
+      "TestConfusion": {
+        "type": "object",
+        "properties": {
+          "tn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fp": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fn": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tp": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "tn",
+          "fp",
+          "fn",
+          "tp"
+        ]
+      },
+      "ModelCandidate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "feature_set": {
+            "type": "string"
+          },
+          "test": {
+            "$ref": "#/components/schemas/TestScores"
+          },
+          "pr_curve": {
+            "$ref": "#/components/schemas/PrecisionRecallCurve"
+          }
+        },
+        "required": [
+          "name",
+          "algorithm",
+          "feature_set",
+          "test",
+          "pr_curve"
+        ]
+      },
+      "ModelsReport": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "object",
+            "properties": {
+              "test_rows": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "test_rows"
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelCandidate"
+            }
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "calibration": {
+                    "type": "string"
+                  },
+                  "c_fn_eur": {
+                    "type": "number"
+                  },
+                  "c_fp_eur": {
+                    "type": "number"
+                  },
+                  "test": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TestScores"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "confusion": {
+                            "$ref": "#/components/schemas/TestConfusion"
+                          }
+                        },
+                        "required": [
+                          "confusion"
+                        ]
+                      }
+                    ]
+                  },
+                  "pr_curve": {
+                    "$ref": "#/components/schemas/PrecisionRecallCurve"
+                  }
+                },
+                "required": [
+                  "value",
+                  "calibration",
+                  "c_fn_eur",
+                  "c_fp_eur",
+                  "test"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "active_model": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  },
+                  "algorithm": {
+                    "type": "string"
+                  },
+                  "threshold": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "version",
+                  "algorithm",
+                  "threshold"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modes": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "test": {
+                    "type": "object",
+                    "properties": {
+                      "threshold": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "per_mode": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "recall": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "support": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "recall",
+                            "support"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "threshold",
+                      "per_mode"
+                    ]
+                  }
+                },
+                "required": [
+                  "test"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "dataset",
+          "candidates",
+          "winner",
+          "threshold"
+        ]
+      }
+    }
+  }
+}
