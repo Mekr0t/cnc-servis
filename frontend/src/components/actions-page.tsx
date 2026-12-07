@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useActionCatalog } from '@/api/actions';
 import {
-  actionTypeLabel, actionTypeRank, applicabilityText, effectivenessEntries, isFallback, type ActionOut,
+  actionTypeLabel, actionTypeRank, applicabilityText, effectivenessEntries, type ActionOut,
 } from '@/lib/actions-format';
 import { euros, oneDecimal } from '@/lib/formats';
 import { LoadError } from './load-error';
@@ -11,7 +11,7 @@ const hours = (value: number) => `${oneDecimal.format(value)} h`;
 function Effectiveness({ action }: { action: ActionOut }) {
   const entries = effectivenessEntries(action.effectiveness);
   if (entries.length) return <ul className="action-modes">{entries.map((entry) => <li key={entry}>{entry}</li>)}</ul>;
-  return <span className="machine-muted">{isFallback(action) ? 'Fallback when nothing else pays off' : 'No failure mode reduced'}</span>;
+  return <span className="machine-muted">—</span>;
 }
 
 function ActionTypeGroup({ type, actions }: { type: string; actions: ActionOut[] }) {
