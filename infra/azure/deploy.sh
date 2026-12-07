@@ -157,9 +157,7 @@ grant() {
 }
 
 # OIDC: a workflow on the branch main of $GITHUB_REPO may log in as $GITHUB_IDENTITY,
-# which can only push images, change the apps and assign the runtime identity $IDENTITY
-# to them (Reader, Container Apps Contributor, AcrPush, Managed Identity Operator).
-# No password is stored anywhere.
+# which can only push images and change the apps. No password is stored anywhere.
 github() {
   require_group
   command -v gh >/dev/null || die "the GitHub CLI (gh) is not installed"
@@ -167,7 +165,7 @@ github() {
     log "Managed identity $GITHUB_IDENTITY"
     azrun identity create -g $RG -n $GITHUB_IDENTITY -l "$LOCATION" --tags $TAG
   fi
-  local subject principal rg_id identity_id
+  local subject principal rg_id
   # The prefix differs by repository (repo:owner/name or the one with numeric ids).
   subject=$(gh api "repos/$GITHUB_REPO/actions/oidc/customization/sub" --jq ".sub_claim_prefix // \"repo:$GITHUB_REPO\"")
   azrun identity federated-credential create -g $RG --identity-name $GITHUB_IDENTITY -n github-main     --issuer https://token.actions.githubusercontent.com     --subject "$subject:ref:refs/heads/main" --audiences api://AzureADTokenExchange
@@ -177,9 +175,8 @@ github() {
   grant "$principal" Reader "$rg_id"
   grant "$principal" "Container Apps Contributor" "$rg_id"
   grant "$principal" AcrPush "$(azq acr show -g $RG -n "$ACR" --query id)"
-  # Updating an app assigns the runtime identity to it (LinkedAuthorizationFailed otherwise).
-  identity_id=$(azq identity show -g $RG -n $IDENTITY --query id)
-  grant "$principal" "Managed Identity Operator" "$identity_id"
+  # The apps pull images as $IDENTITY; updating them requires the right to assign it.
+  grant "$principal" "Managed Identity Operator" "$(azq identity show -g $RG -n $IDENTITY --query id)"
 
   log "GitHub secrets"
   azq identity show -g $RG -n $GITHUB_IDENTITY --query clientId | gh secret set AZURE_CLIENT_ID -R $GITHUB_REPO
