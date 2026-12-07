@@ -1,0 +1,13 @@
+# Tool configuration for ml/ (no packaging: the scripts run from ml/src and
+# import the backend's app.ml; both count as third-party for isort).
+
+[tool.ruff]
+extend = "../backend/pyproject.toml"
+src = ["."]
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint.isort]
+known-first-party = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
