@@ -515,6 +515,8 @@ Stack: Vite + React + TypeScript (strict), React Router, TanStack Query (polling
 - tool rotation speed: proportional to the rotational speed (scaled)
 - for P1/P2 a pulsing red ring + labels via `<Html>` from drei
 
+**AI assistant panel** (§8.2): an *Assistant* button in the side menu opens a side panel on every page. The conversation lives only in component state (the last 10 messages are sent, at most 1000 characters each); on `/machines/:id` the panel sends that `machine_id` and shows a "Context" hint. It offers example questions (English and Slovak), a typing indicator, an inline error with *Retry* (503, 429, 502 and 404 have their own messages), *Clear conversation*, and a "Based on: …" line from `sources`. Answers are rendered as plain text with simple `- ` bullets, no HTML.
+
 States of every screen: loading, error (with a *Retry* button), empty data.
 
 ---

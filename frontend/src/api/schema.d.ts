@@ -65,6 +65,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chat
+         * @description Answers a question about the live state of the system. Read-only: it cannot
+         *     change anything. One LLM call with a snapshot of the data; nothing is stored.
+         */
+        post: operations["chat_api_v1_assistant_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -136,7 +157,6 @@ export interface paths {
         /**
          * Create Event
          * @description Simulated failure (could): machine offline + corrective P1 work order.
-         *     Completing the work order brings the machine back.
          */
         post: operations["create_event_api_v1_machines__id__events_post"];
         delete?: never;
@@ -447,6 +467,56 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** ChatMessage */
+        ChatMessage: {
+            /** Content */
+            content: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+        };
+        /** ChatRequest */
+        ChatRequest: {
+            /**
+             * Machine Id
+             * @description machine the user is looking at (extra context)
+             */
+            machine_id?: number | null;
+            /**
+             * Messages
+             * @description the conversation so far, oldest first; the last one is the user's question
+             */
+            messages: components["schemas"]["ChatMessage"][];
+        };
+        /** ChatResponse */
+        ChatResponse: {
+            /** Answer */
+            answer: string;
+            /**
+             * Context At
+             * Format: date-time
+             * @description time of the data snapshot
+             */
+            context_at: string;
+            /**
+             * Language
+             * @description language of the answer, decided from the last user message
+             * @enum {string}
+             */
+            language: "en" | "sk";
+            /**
+             * Model
+             * @description id of the LLM that answered
+             */
+            model: string;
+            /**
+             * Sources
+             * @description human-readable list of the data the answer could use
+             */
+            sources: string[];
+        };
         /** ClassCount */
         ClassCount: {
             /** Count */
@@ -667,7 +737,7 @@ export interface components {
         FleetKpis: {
             /**
              * Avoided Loss Eur
-             * @description sum of the positive net_benefit_eur of completed recommendations (a negative one avoided nothing)
+             * @description sum of net_benefit_eur of completed recommendations
              */
             avoided_loss_eur: number;
             /**
@@ -1566,6 +1636,75 @@ export interface operations {
             };
         };
     };
+    chat_api_v1_assistant_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The language model is rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The language model failed, timed out or answered nonsense */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The assistant is not configured (no GROQ_API_KEY) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -1736,15 +1875,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Not allowed in the current status */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1752,6 +1882,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Contract only, implemented in a later task */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
