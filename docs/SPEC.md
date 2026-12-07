@@ -557,7 +557,7 @@ Python libraries are pinned to exact versions (`==`) in `backend/requirements*.t
 
 ### 8.1 Azure deployment *(owner: Samuel)*
 
-Local development stays on Docker Compose; the hosted deployment runs on Azure. Rationale and rejected alternatives are in [ADR 0004](adr/0004-azure-deployment.md) (status: proposed).
+Local development stays on Docker Compose; the hosted deployment runs on Azure. Rationale and rejected alternatives are in [ADR 0004](adr/0004-azure-deployment.md).
 
 **Services:**
 
@@ -571,9 +571,9 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 
 | Container App | Image | Ingress | Notes |
 |---|---|---|---|
-| `web` | `frontend/Dockerfile` (nginx + built SPA) | external, HTTPS, port 80 | `API_UPSTREAM` = internal FQDN of the `api` app |
+| `web` | `frontend/Dockerfile` (nginx + built SPA) | external, HTTPS, port 80 | `API_UPSTREAM` = `https://` + FQDN of the `api` app |
 | `api` | `backend/Dockerfile`, target `api` | external, port 8000 (Swagger for the demo) | Min replicas 1 during the demo period. The entrypoint still runs `alembic upgrade head` + seed |
-| `simulator` | same backend image, command `python -m app.sim.runner` | none | Exactly 1 replica; `API_URL` points to the `api` app. On Azure use `SIM_TICK_SECONDS=15` and stop it (scale to 0 or `SIM_ENABLED=false`) when not demoing |
+| `simulator` | same backend image, command `python app/sim/runner.py` | none | Exactly 1 replica; `API_URL` points to the `api` app. On Azure use `SIM_TICK_SECONDS=15` and stop it (scale to 0 or `SIM_ENABLED=false`) when not demoing |
 
 `trainer` is **not deployed**. Training stays local (`docker compose --profile train run --rm trainer`) and the artifacts are committed in `ml/artifacts/current/`.
 
@@ -583,7 +583,7 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 
 **CD:** the GitHub Actions workflow `.github/workflows/deploy.yml` (manual `workflow_dispatch`, later also on push to `main`): build → push to ACR → `az containerapp update`. Authentication uses an OIDC federated credential, so there is no long-lived secret in GitHub.
 
-**Provisioning:** the idempotent az CLI script `infra/azure/deploy.sh` + `infra/azure/README.md` (resource group `rg-cnc-servis`, region West Europe or whichever the subscription allows).
+**Provisioning:** the idempotent az CLI script `infra/azure/deploy.sh` + `infra/azure/README.md` (resource group `rg-cnc-servis`, apps in Germany West Central, database in Denmark East: the regions the student subscription allows that offer them).
 
 **Cost and cleanup:** the subscription is Azure for Students credit. Rough monthly cost: PostgreSQL B1ms ≈ $13–15, ACR Basic ≈ $5, Container Apps mostly within the monthly free grant. Stop the PostgreSQL server and the simulator when not demoing, and delete the resource group after grading.
 
