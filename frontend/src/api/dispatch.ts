@@ -64,11 +64,8 @@ export function useRecommendationDecision() {
       }
       const payload = __MOCK_API__ ? acceptSampleRecommendation(command.id, command.input)
         : await postJson(`/recommendations/${command.id}/accept`, command.input);
-      // Temporarily accept a work order, wrapper, or empty body until #21 pins the response.
-      const nested = typeof payload === 'object' && payload !== null && 'work_order' in payload ? payload.work_order : payload;
-      const orderId = typeof nested === 'object' && nested !== null && 'id' in nested
-        && typeof nested.id === 'number' && Number.isSafeInteger(nested.id) && nested.id > 0 ? nested.id : undefined;
-      return { kind: 'accept', orderId } as const;
+      if (!isDispatchWorkOrder(payload)) throw new Error('The API returned an invalid work order.');
+      return { kind: 'accept', orderId: payload.id } as const;
     },
     onSuccess: refresh,
     onError: (error) => { if (error instanceof ApiError && error.status === 409) refresh(); },

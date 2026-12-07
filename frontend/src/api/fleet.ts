@@ -42,12 +42,12 @@ function isProbability(value: unknown): value is number {
 
 function isMetrics(value: unknown): value is FleetMetrics {
   if (!isRecord(value)) return false;
-  const { machine_counts_by_status, open_recommendations_by_priority, risk_eur, avoided_loss_eur } = value;
+  const { machine_counts_by_status, open_recommendations_by_priority, expected_loss_eur, avoided_loss_eur } = value;
   return isRecord(machine_counts_by_status)
     && machineStatusOrder.every((status) => isCount(machine_counts_by_status[status]))
     && isRecord(open_recommendations_by_priority)
     && priorities.every((priority) => isCount(open_recommendations_by_priority[priority]))
-    && isAmount(risk_eur)
+    && isAmount(expected_loss_eur)
     && isAmount(avoided_loss_eur);
 }
 

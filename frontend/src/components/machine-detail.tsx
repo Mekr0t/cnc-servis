@@ -2,13 +2,14 @@ import { ArrowLeft } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { statusLabels } from '@/api/fleet';
 import { useMachine, useMachineLatestReading, useMachineRecommendations, useMachineScenario, useMachineTelemetry, useMachineWorkOrders } from '@/api/machine-detail';
 import { isScenario, scenarioLabels, type MachineDetail as Machine, type Prediction, type Scenario } from '@/api/machine-detail-contract';
-import { probability } from '@/lib/formats';
+import { decimal, displayDate, probability, signedContribution } from '@/lib/formats';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
 import { DigitalTwin } from '@/twin/digital-twin';
 import { highestPriority } from '@/twin/twin-state';
+import { LoadError } from './load-error';
+import { MachineStatus, Priority, RecommendationRole, RecommendationStatus, StatusBadge, WorkOrderStatus } from './status-badge';
 import { MachineTelemetry } from './machine-telemetry';
 import { Button } from './ui/button';
 
@@ -35,20 +36,6 @@ const factorLabels: Record<string, { label: string; unit: string }> = {
   air_temp_k: { label: 'Air temperature', unit: '°C' },
   process_temp_k: { label: 'Process temperature', unit: '°C' },
 };
-
-const number = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
-const shap = new Intl.NumberFormat('en-GB', { maximumSignificantDigits: 3, signDisplay: 'exceptZero' });
-const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-const displayDate = (value: string | null) => value ? dateTime.format(new Date(value)) : '—';
-
-function Retry({ message, busy, onRetry }: { message: string; busy: boolean; onRetry: () => void }) {
-  return (
-    <div className="fleet-error">
-      <p role="alert">{message}</p>
-      <Button type="button" disabled={busy} onClick={onRetry}>{busy ? 'Retrying…' : 'Retry'}</Button>
-    </div>
-  );
-}
 
 function ScenarioControl({ machine }: { machine: Machine }) {
   const update = useMachineScenario(machine.id);
@@ -83,7 +70,7 @@ function ScenarioControl({ machine }: { machine: Machine }) {
             {update.isPending ? 'Applying…' : 'Apply scenario'}</Button>
         </div>
       </form>
-      {update.isError && <p role="alert">Could not change the scenario. Try applying it again.</p>}
+      {update.isError && <p className="load-error" role="alert">Could not change the scenario. Try applying it again.</p>}
       {isSuccess && machine.sim_scenario === update.data.sim_scenario && <p role="status">Scenario applied: {scenarioLabels[update.data.sim_scenario]}.</p>}
     </section>
   );
@@ -98,7 +85,9 @@ function PredictionPanel({ prediction }: { prediction?: Prediction }) {
         <>
           <p className="machine-prediction-value">{probability.format(prediction.failure_probability)}</p>
           <p>Failure probability · {probability.format(prediction.threshold)} model threshold</p>
-          <p><strong>{prediction.is_failure_predicted ? 'Failure predicted' : 'Below threshold'}</strong></p>
+          <p className="record-meta"><StatusBadge tone={prediction.is_failure_predicted ? 'danger' : 'success'}>
+            {prediction.is_failure_predicted ? 'Failure predicted' : 'Below threshold'}
+          </StatusBadge></p>
           <p className="machine-muted">Generated <time dateTime={prediction.ts}>{displayDate(prediction.ts)}</time></p>
           <h3>Failure modes</h3>
           {modes.length === 0 ? <p>No mode probabilities are available.</p> :
@@ -114,10 +103,10 @@ function PredictionPanel({ prediction }: { prediction?: Prediction }) {
                 return <div key={factor.feature}>
                   <dt>{detail?.label ?? factor.feature.replaceAll('_', ' ')}</dt>
                   <dd>
-                    {number.format(value)}{detail?.unit && ` ${detail.unit}`}
+                    {decimal.format(value)}{detail?.unit && ` ${detail.unit}`}
                     {factor.feature === 'delta_t_k' && ` / reference ${HDF_DELTA_T_K} K`}
-                    {factor.feature === 'rotational_speed_rpm' && ` / reference ${number.format(HDF_SPINDLE_SPEED_RPM)} rpm`}
-                    <br /><span className="machine-muted">SHAP contribution {shap.format(factor.contribution)}</span>
+                    {factor.feature === 'rotational_speed_rpm' && ` / reference ${decimal.format(HDF_SPINDLE_SPEED_RPM)} rpm`}
+                    <br /><span className="machine-muted">SHAP contribution {signedContribution.format(factor.contribution)}</span>
                   </dd>
                 </div>;
               })}
@@ -135,7 +124,7 @@ function TelemetryView({ id }: { id: number }) {
   if (query.isPending) return <p className="empty" role="status">Loading telemetry…</p>;
   return (
     <>
-      {query.isError && <Retry busy={query.isFetching} onRetry={() => void query.refetch()}
+      {query.isError && <LoadError busy={query.isFetching} onRetry={() => void query.refetch()}
         message={query.data ? 'Could not refresh telemetry. Showing the last available update.' : 'Could not load telemetry.'} />}
       {query.data && <div className="machine-telemetry">
         <div><MachineTelemetry {...query.data} /></div>
@@ -153,7 +142,7 @@ function RecommendationsView({ id }: { id: number }) {
   return (
     <section className="machine-panel">
       <h2>Machine recommendations</h2>
-      {query.isError && <Retry busy={query.isFetching} onRetry={() => void query.refetch()}
+      {query.isError && <LoadError busy={query.isFetching} onRetry={() => void query.refetch()}
         message={query.data ? 'Could not refresh recommendations.' : 'Could not load recommendations.'} />}
       {query.data?.length === 0 && <p>No recommendations for this machine.</p>}
       {[{ title: 'Open recommendations', items: open }, { title: 'Past recommendations', items: past }]
@@ -162,7 +151,10 @@ function RecommendationsView({ id }: { id: number }) {
           <ul className="machine-recommendations">
             {items.map((item) => <li key={item.id}>
               <h4>{item.action_name || item.action_code}</h4>
-              <p className="machine-muted">{item.priority} · {item.status}</p>
+              <p className="record-meta">
+                <RecommendationRole isPrimary={item.is_primary} />
+                <Priority value={item.priority} /><RecommendationStatus value={item.status} />
+              </p>
               <p>{item.rationale}</p>
             </li>)}
           </ul>
@@ -181,7 +173,7 @@ function HistoryView({ id }: { id: number }) {
   return (
     <section className="machine-panel" aria-labelledby="history-heading">
       <h2 id="history-heading">Work order history</h2>
-      {query.isError && <Retry busy={query.isFetching} onRetry={() => void query.refetch()}
+      {query.isError && <LoadError busy={query.isFetching} onRetry={() => void query.refetch()}
         message={query.data ? 'Could not refresh work order history.' : 'Could not load work order history.'} />}
       {orders?.length === 0 && <p>No work orders for this machine.</p>}
       {orders && orders.length > 0 && (
@@ -191,8 +183,8 @@ function HistoryView({ id }: { id: number }) {
             <thead><tr>{['Order', 'Action', 'Priority', 'Status', 'Technician', 'Planned for', 'Completed'].map((title) =>
               <th key={title} scope="col">{title}</th>)}</tr></thead>
             <tbody>{orders.map((order) => <tr key={order.id}>
-              <th scope="row">{order.id}</th><td>{order.action_name || order.action_code}</td><td>{order.priority}</td>
-              <td>{order.status.replaceAll('_', ' ')}</td><td>{order.technician_name ?? (order.technician_id == null ? 'Unassigned' : `Technician #${order.technician_id}`)}</td>
+              <th scope="row">{order.id}</th><td>{order.action_name || order.action_code}</td><td><Priority value={order.priority} /></td>
+              <td><WorkOrderStatus value={order.status} /></td><td>{order.technician_name ?? (order.technician_id == null ? 'Unassigned' : `Technician #${order.technician_id}`)}</td>
               <td>{displayDate(order.planned_for)}</td><td>{displayDate(order.completed_at)}</td>
             </tr>)}</tbody>
           </table>
@@ -211,15 +203,15 @@ function TwinView({ machine }: { machine: Machine }) {
     return <section className="machine-panel" aria-labelledby="twin-empty">
       <h2 id="twin-empty">Digital twin</h2>
       {reading.isPending ? <p className="empty" role="status">Loading the latest reading…</p>
-        : reading.isError ? <Retry busy={reading.isFetching} onRetry={() => void reading.refetch()}
+        : reading.isError ? <LoadError busy={reading.isFetching} onRetry={() => void reading.refetch()}
           message="Could not load the latest reading." />
         : <p className="empty">The digital twin needs a sensor reading.</p>}
     </section>;
   }
   return <>
-    {reading.isError && <Retry busy={reading.isFetching} onRetry={() => void reading.refetch()}
+    {reading.isError && <LoadError busy={reading.isFetching} onRetry={() => void reading.refetch()}
       message="Could not refresh the digital twin. Showing the last available reading." />}
-    {recommendations.isError && <Retry busy={recommendations.isFetching} onRetry={() => void recommendations.refetch()}
+    {recommendations.isError && <LoadError busy={recommendations.isFetching} onRetry={() => void recommendations.refetch()}
       message={recommendations.data ? 'Could not refresh recommendation priority.' : 'Could not load recommendation priority.'} />}
     <DigitalTwin title="Digital twin" reading={reading.data} priority={priority} toolChanges={machine.tool_change_seq}
       readingLabel={`Latest reading ${displayDate(reading.data.ts)}`}
@@ -239,19 +231,19 @@ function MachineContent({ id }: { id: number }) {
   if (machine.isPending) return <p className="empty" role="status">Loading machine…</p>;
   if (!machine.data) {
     if (machine.error instanceof ApiError && machine.error.status === 404) return <MachineNotFound />;
-    return <Retry message="Could not load this machine." busy={machine.isFetching} onRetry={() => void machine.refetch()} />;
+    return <LoadError message="Could not load this machine." busy={machine.isFetching} onRetry={() => void machine.refetch()} />;
   }
   return (
     <>
       <header className="screen-title machine-heading">
         <div>
           <h1>{machine.data.code}</h1>
-          <p>{machine.data.customer_name} · {statusLabels[machine.data.status]}</p>
+          <p className="record-meta">{machine.data.customer_name} <MachineStatus value={machine.data.status} /></p>
           {__MOCK_API__ && <p className="fleet-source">Sample data</p>}
         </div>
         <ScenarioControl machine={machine.data} />
       </header>
-      {machine.isError && <Retry message="Could not refresh this machine. Showing the last available status."
+      {machine.isError && <LoadError message="Could not refresh this machine. Showing the last available status."
         busy={machine.isFetching} onRetry={() => void machine.refetch()} />}
       <nav className="machine-views" aria-label="Machine sections">
         {Object.entries(views).map(([key, label]) => (

@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "gen:api": "openapi-typescript http://localhost:8000/openapi.json -o src/api/schema.d.ts",
-    "gen:api:mock": "openapi-typescript mocks/openapi.json -o src/api/schema.d.ts"
+    "gen:api:snapshot": "openapi-typescript ../backend/openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.0",

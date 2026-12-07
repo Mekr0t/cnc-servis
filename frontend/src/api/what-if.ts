@@ -27,11 +27,11 @@ function isMachineOption(value: unknown): value is MachineOption {
 
 function isRecommendation(value: unknown): boolean {
   if (!record(value)) return false;
-  const { action_code, is_primary, priority, risk_eur, action_cost_eur, net_benefit_eur, deadline_at, rationale } = value;
-  return typeof action_code === 'string' && typeof is_primary === 'boolean'
+  const { action_code, action_name, is_primary, priority, risk_eur, action_cost_eur, net_benefit_eur, deadline_at, rationale } = value;
+  return typeof action_code === 'string' && typeof action_name === 'string' && typeof is_primary === 'boolean'
     && typeof priority === 'string' && ['P1', 'P2', 'P3', 'P4'].includes(priority)
     && finite(risk_eur) && finite(action_cost_eur) && finite(net_benefit_eur) && typeof rationale === 'string'
-    && (deadline_at === null || (typeof deadline_at === 'string' && Number.isFinite(Date.parse(deadline_at))));
+    && typeof deadline_at === 'string' && Number.isFinite(Date.parse(deadline_at));
 }
 
 function isPrediction(value: unknown): value is WhatIfPrediction {

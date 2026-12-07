@@ -1,11 +1,9 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { machineStatusOrder, statusLabels, useFleet, type FleetSnapshot, type Machine } from '@/api/fleet';
-import { Button } from './ui/button';
-
-const count = new Intl.NumberFormat('en-GB');
-const euros = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' });
-const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });
+import { euros, probability, wholeNumber as count } from '@/lib/formats';
+import { LoadError } from './load-error';
+import { MachineStatus, Priority } from './status-badge';
 const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 
 function FleetMetrics({ metrics }: { metrics: FleetSnapshot['metrics'] }) {
@@ -17,7 +15,7 @@ function FleetMetrics({ metrics }: { metrics: FleetSnapshot['metrics'] }) {
         .map((status) => `${count.format(statuses[status])} ${statusLabels[status]}`).join(' / ') },
     { label: 'Open P1 and P2', value: count.format(priorities.P1 + priorities.P2),
       detail: `${count.format(priorities.P1)} P1 / ${count.format(priorities.P2)} P2` },
-    { label: 'Expected loss', value: euros.format(metrics.risk_eur), detail: 'Open recommendations' },
+    { label: 'Expected loss', value: euros.format(metrics.expected_loss_eur), detail: 'Open recommendations' },
     { label: 'Avoided loss', value: euros.format(metrics.avoided_loss_eur), detail: 'Completed recommendations' },
   ];
   return (
@@ -43,9 +41,11 @@ function MachineCard({ machine }: { machine: Machine }) {
         <h3 id={`machine-title-${machine.id}`}>{machine.code}</h3>
         <p>{machine.customer_name}</p>
         <div className="fleet-card-status">
-          <span>{statusLabels[machine.status]}{recommendation && ` / ${recommendation.priority}`}</span>
-          <span>{prediction ? `${percent.format(prediction.failure_probability)} failure risk` : 'No prediction'}</span>
+          <MachineStatus value={machine.status} />
+          {recommendation && <Priority value={recommendation.priority} />}
         </div>
+        <p className="fleet-probability">{prediction
+          ? <><strong>{probability.format(prediction.failure_probability)}</strong> failure probability</> : 'No prediction yet'}</p>
         <p>{recommendation?.action_name ?? 'No open recommendation'}</p>
         <span className="fleet-card-link" id={`machine-link-${machine.id}`}>Open machine details</span>
       </Link>
@@ -69,16 +69,8 @@ export function FleetOverview() {
         {__MOCK_API__ && <p className="fleet-source">Sample data</p>}
       </header>
       {fleet.isPending && <p className="empty" role="status">Loading fleet data…</p>}
-      {fleet.isError && (
-        <div className="fleet-error">
-          <p role="alert">
-            {fleet.data ? 'Could not refresh fleet data. Showing the last available update.' : 'Could not load fleet data.'}
-          </p>
-          <Button type="button" onClick={() => void fleet.refetch()} disabled={fleet.isFetching}>
-            {fleet.isFetching ? 'Retrying…' : 'Retry'}
-          </Button>
-        </div>
-      )}
+      {fleet.isError && <LoadError busy={fleet.isFetching} onRetry={() => void fleet.refetch()}
+        message={fleet.data ? 'Could not refresh fleet data. Showing the last available update.' : 'Could not load fleet data.'} />}
       {fleet.data && <FleetMetrics metrics={fleet.data.metrics} />}
       {machines && (
         <section aria-labelledby="machines-heading">
@@ -87,7 +79,7 @@ export function FleetOverview() {
             {lastUpdated && <p>Last updated <time dateTime={lastUpdated.toISOString()}>{time.format(lastUpdated)}</time></p>}
           </div>
           {machines.length === 0
-            ? <p className="empty">No machines to display.</p>
+            ? <p className="empty">There are no machines in this fleet yet.</p>
             : <ul className="fleet-machines">{machines.map((machine) => <MachineCard key={machine.id} machine={machine} />)}</ul>}
         </section>
       )}

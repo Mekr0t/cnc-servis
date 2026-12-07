@@ -4,8 +4,8 @@ export type MachineDetail = components['schemas']['MachineDetail'];
 export type Scenario = MachineDetail['sim_scenario'];
 export type Reading = components['schemas']['MachineReading'];
 export type Prediction = components['schemas']['MachinePrediction'];
-export type Recommendation = components['schemas']['MachineRecommendation'];
-export type WorkOrder = components['schemas']['MachineWorkOrder'];
+export type Recommendation = components['schemas']['RecommendationOut'];
+export type WorkOrder = components['schemas']['WorkOrderOut'];
 
 export const scenarioLabels = {
   normal: 'Normal', overheat: 'Overheat', overload: 'Overload', power: 'Power', wear: 'Tool wear',
@@ -76,7 +76,7 @@ function hasAction(value: Record<string, unknown>): boolean {
 
 export function isRecommendation(value: unknown): value is Recommendation {
   return record(value) && id(value.id) && id(value.machine_id) && hasAction(value)
-    && oneOf(value.priority, priorities) && typeof value.rationale === 'string'
+    && typeof value.is_primary === 'boolean' && oneOf(value.priority, priorities) && typeof value.rationale === 'string'
     && oneOf(value.status, ['proposed', 'accepted', 'rejected', 'expired', 'done']);
 }
 

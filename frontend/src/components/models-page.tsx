@@ -1,23 +1,14 @@
 import { useEffect } from 'react';
 import { useDatasetAnalysis, useModelsReport, type ModelCandidate, type ModelsReport } from '@/api/models';
-import { euros } from '@/lib/dispatch-format';
-import { probability, wholeNumber as count } from '@/lib/formats';
+import { euros, metricScore as score, probability, wholeNumber as count } from '@/lib/formats';
 import { FailureCounts, PrecisionRecall, SpeedTorque } from './models-charts';
-import { Button } from './ui/button';
+import { LoadError } from './load-error';
 
 const names: Record<string, string> = {
   dummy: 'Dummy baseline', logreg: 'Logistic regression', random_forest: 'Random forest', xgboost: 'XGBoost',
 };
 const featureSets: Record<string, string> = { raw: 'Raw', raw_derived: 'Raw + derived' };
-const score = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const algorithmName = (algorithm: string) => names[algorithm] ?? algorithm.replaceAll('_', ' ');
-
-function RetryReport({ description, busy, onRetry }: { description: string; busy: boolean; onRetry: () => void }) {
-  return <div className="fleet-error">
-    <p role="alert">{description}</p>
-    <Button type="button" disabled={busy} onClick={onRetry}>{busy ? 'Retrying…' : 'Retry'}</Button>
-  </div>;
-}
 
 function DatasetSection() {
   const query = useDatasetAnalysis();
@@ -26,7 +17,7 @@ function DatasetSection() {
     <section className="machine-panel models-panel" aria-labelledby="dataset-title">
       <h2 id="dataset-title">Dataset analysis</h2>
       {query.isPending && <p className="empty" role="status">Loading dataset analysis…</p>}
-      {query.isError && <RetryReport description="Could not load dataset analysis." busy={query.isFetching} onRetry={() => void query.refetch()} />}
+      {query.isError && <LoadError message="Could not load dataset analysis." busy={query.isFetching} onRetry={() => void query.refetch()} />}
       {analysis && (analysis.summary.rows === 0 ? <p className="empty">The dataset contains no readings.</p> : <>
         <dl className="models-summary">
           <div><dt>Readings</dt><dd>{count.format(analysis.summary.rows)}</dd></div>
@@ -99,10 +90,8 @@ function ModelSection() {
   const confusion = evaluation?.test.confusion;
   const modeTest = report?.modes?.test;
   const modeRows = Object.entries(modeTest?.per_mode ?? {});
-  const selectedCurve = evaluation?.pr_curve;
-  const calibratedCurveAvailable = selectedCurve !== undefined && selectedCurve.recall.length > 1;
-  const curve = calibratedCurveAvailable ? selectedCurve : winner?.pr_curve;
-  const operating = calibratedCurveAvailable ? evaluation?.test : winner?.test;
+  const curve = winner?.pr_curve;
+  const operating = winner?.test;
   const total = confusion ? confusion.tp + confusion.fn + confusion.tn + confusion.fp : 0;
   const noSkill = confusion && total > 0 ? (confusion.tp + confusion.fn) / total : undefined;
 
@@ -110,7 +99,7 @@ function ModelSection() {
     <section className="machine-panel models-panel" aria-labelledby="performance-title">
       <h2 id="performance-title">Model performance</h2>
       {query.isPending && <p className="empty" role="status">Loading model report…</p>}
-      {query.isError && <RetryReport description="Could not load the model report." busy={query.isFetching} onRetry={() => void query.refetch()} />}
+      {query.isError && <LoadError message="Could not load the model report." busy={query.isFetching} onRetry={() => void query.refetch()} />}
       {report && <>
         <dl className="models-summary">
           {report.active_model && <>
@@ -132,8 +121,7 @@ function ModelSection() {
         {(evaluation || (curve && operating)) && <div className="models-charts models-evaluation">
           {evaluation && <Confusion evaluation={evaluation} />}
           {curve && operating && <PrecisionRecall curve={curve} operating={operating} baseline={noSkill}
-            evaluation={calibratedCurveAvailable ? 'Selected model at the cost-based operating point.'
-              : 'Selected candidate before deployment calibration, as evaluated in the algorithm comparison.'} />}
+            evaluation="Selected candidate before deployment calibration, as evaluated in the algorithm comparison." />}
         </div>}
         {modeTest && modeRows.length > 0 && <>
           <h3 id="mode-recall-title">Per-mode recall</h3>

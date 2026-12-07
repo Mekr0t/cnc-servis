@@ -1,10 +1,12 @@
+import { TOOL_LIFE_MIN } from '../lib/what-if-limits';
 import { ApiError } from './client';
+import { sampleMachineFields, SAMPLE_THRESHOLD } from './sample-machine-fields';
+import { samplePreview, sampleRecommendation } from './sample-recommendation';
 import { sampleCompletionTime, sampleDispatchMachine, sampleOrders, sampleRecommendations, sampleToolChanges } from './dispatch-mock';
 import type { MachineDetail, Prediction, Reading, Recommendation, Scenario, WorkOrder } from './machine-detail-contract';
 
 const interval = 5_000;
 const warmup = 55_000;
-const modelThreshold = 0.30;
 const startupTime = Date.now();
 const changes = new Map<number, Array<{ scenario: Scenario; at: number }>>();
 
@@ -46,21 +48,29 @@ function sample(id: number, at: number) {
   const replacedAt = sampleToolChanges(id).filter((time) => time <= at).at(-1);
   const toolWear = replacedAt === undefined ? Math.round(blend('wear')) : Math.floor((at - replacedAt) / 60_000);
   const reading: Reading = {
-    ts, air_temp_k: blend('air') + wobble * 0.2, process_temp_k: blend('process') + wobble * 0.2,
+    id: Math.floor(at / interval) * 10 + id, machine_id: id, quality_variant: sampleMachineFields(id).quality_variant,
+    source: 'simulator', ts, air_temp_k: blend('air') + wobble * 0.2, process_temp_k: blend('process') + wobble * 0.2,
     rotational_speed_rpm: Math.round(blend('speed') + wobble * 15),
     torque_nm: blend('torque') + wobble * 0.8, tool_wear_min: toolWear,
   };
   const probability = blend('probability');
   const prediction: Prediction = {
-    ts, failure_probability: probability, threshold: modelThreshold,
-    is_failure_predicted: probability >= modelThreshold,
+    id: reading.id, reading_id: reading.id, model_version: 'sample-telemetry',
+    ts, failure_probability: probability, threshold: SAMPLE_THRESHOLD,
+    is_failure_predicted: probability >= SAMPLE_THRESHOLD,
+    derived: {
+      delta_t_k: reading.process_temp_k - reading.air_temp_k,
+      power_w: reading.torque_nm * reading.rotational_speed_rpm * 2 * Math.PI / 60,
+      strain_min_nm: reading.torque_nm * toolWear,
+      tool_life_remaining_min: Math.max(0, TOOL_LIFE_MIN - toolWear),
+    },
     mode_probabilities: {
       HDF: scenario === 'overheat' ? probability * 0.94 : 0.03,
       PWF: scenario === 'power' ? probability * 0.97 : 0.03,
       OSF: scenario === 'overload' ? probability * 0.97 : 0.05,
       TWF: scenario === 'wear' ? probability * 0.40 : 0.02,
     },
-    top_factors: scenario === 'overheat' && probability >= modelThreshold ? [
+    top_factors: scenario === 'overheat' && probability >= SAMPLE_THRESHOLD ? [
       { feature: 'delta_t_k', value: reading.process_temp_k - reading.air_temp_k, contribution: 0.31 },
       { feature: 'rotational_speed_rpm', value: reading.rotational_speed_rpm, contribution: 0.22 },
     ] : null,
@@ -70,11 +80,15 @@ function sample(id: number, at: number) {
 
 export function getSampleMachine(id: number): MachineDetail {
   const timeline = history(id);
-  const probability = sample(id, Date.now()).prediction.failure_probability;
+  const { reading, prediction } = sample(id, Date.now());
+  const { failure_probability, is_failure_predicted, ts } = prediction;
+  const dispatch = sampleDispatchMachine(id);
   return {
-    id, code: `CNC-${String(id).padStart(2, '0')}`,
-    customer_name: [1, 2, 3].includes(id) ? 'Northline Parts' : 'Orion Toolworks',
-    status: sampleDispatchMachine(id)?.status ?? (probability >= 0.8 ? 'critical' : probability >= modelThreshold ? 'warning' : 'ok'),
+    ...sampleMachineFields(id), customer_id: id <= 3 ? 1 : 2, model: 'CNC milling machine',
+    hourly_downtime_cost_eur: id === 5 ? 250 : 150, installed_at: null,
+    latest_reading: reading, latest_prediction: { failure_probability, is_failure_predicted, ts },
+    primary_recommendation: dispatch?.primary_recommendation ?? null,
+    status: dispatch?.status ?? (failure_probability >= 0.8 ? 'critical' : is_failure_predicted ? 'warning' : 'ok'),
     sim_scenario: timeline[timeline.length - 1].scenario,
     tool_change_seq: sampleToolChanges(id).length,
   };
@@ -97,17 +111,23 @@ export function getSampleRecommendations(id: number): Recommendation[] {
   const machine = getSampleMachine(id);
   if (machine.status !== 'warning' && machine.status !== 'critical') return [];
   const actions = {
-    normal: ['Monitor machine', 'Continue monitoring the telemetry.'],
-    overheat: ['Adjust spindle speed', 'Low spindle speed and a small temperature difference reduce cooling.'],
-    overload: ['Reduce load', 'High torque and accumulated tool wear increase strain.'],
-    power: ['Inspect the drive', 'The estimated power is outside the working range.'],
-    wear: ['Replace the tool', 'Tool age is close to the service limit.'],
-  } satisfies Record<Scenario, [string, string]>;
-  const [action_name, rationale] = actions[machine.sim_scenario];
-  return [{
-    id: id * 100 + 1, machine_id: id, action_name, rationale,
-    priority: machine.status === 'critical' ? 'P1' : 'P2', status: 'proposed',
-  }];
+    normal: ['MONITOR', 'Monitor machine', 'Continue monitoring the telemetry.'],
+    overheat: ['SPEED_ADJUST', 'Adjust spindle speed', 'Low spindle speed and a small temperature difference reduce cooling.'],
+    overload: ['LOAD_REDUCE', 'Reduce load', 'High torque and accumulated tool wear increase strain.'],
+    power: ['DRIVE_INSPECTION', 'Inspect the drive', 'The estimated power is outside the working range.'],
+    wear: ['TOOL_REPLACE', 'Replace the tool', 'Tool age is close to the service limit.'],
+  } satisfies Record<Scenario, [string, string, string]>;
+  const [action_code, action_name, rationale] = actions[machine.sim_scenario];
+  const { prediction } = sample(id, Date.now());
+  const priority = machine.status === 'critical' ? 'P1' : 'P2';
+  const risk_eur = prediction.failure_probability * machine.hourly_downtime_cost_eur;
+  const suggestion = samplePreview(
+    { action_code, action_name, rationale, priority },
+    { risk_eur, action_cost_eur: 0, net_benefit_eur: 0 },
+    { p_failure: prediction.failure_probability, most_likely_mode: null, criticality: machine.criticality,
+      downtime_hours: 0, hourly_downtime_cost_eur: machine.hourly_downtime_cost_eur, deadline_hours: priority === 'P1' ? 1 : 8 },
+  );
+  return [sampleRecommendation(suggestion, id * 100 + 1, id, prediction.id, prediction.ts)];
 }
 
 export function getSampleWorkOrders(id: number): WorkOrder[] {

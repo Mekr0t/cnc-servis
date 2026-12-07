@@ -2,6 +2,7 @@ import { Html } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { OrthographicCamera, type Group, type Mesh } from 'three';
+import { Priority } from '@/components/status-badge';
 import { TwinDiagram } from './twin-diagram';
 import type { TwinState } from './twin-state';
 
@@ -93,7 +94,7 @@ function ToolAssembly({ state, motion }: { state: TwinState; motion: boolean }) 
           <meshBasicMaterial color="#c44538" />
         </mesh>
         <Html center position={[0.94, 1.84, 0]} pointerEvents="none">
-          <span className="twin-spindle-label">{state.urgent} · Spindle warning</span>
+          <span className="twin-spindle-label"><Priority value={state.urgent} /> Spindle warning</span>
         </Html>
       </>}
     </group>
