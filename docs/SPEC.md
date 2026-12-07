@@ -115,9 +115,9 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
 | POST | `/assistant/chat` | Read-only AI assistant: body `{messages, machine_id?}` → `{answer, sources, model, context_at, truncated}` (§8.2). 503 without `GROQ_API_KEY`, 429 / 502 when Groq is rate limited / failing |
 
-### Secured demo (proposed in ENG-11)
+### Secured demo (capabilities by role)
 
-The [OpenAPI proposal](openapi-secured.json) defines the added operations and their request and response schemas. The API publishes the integrated contract at `/openapi.json` once implemented. Samuel reviews the API and Martin reviews the domain rules before the proposal is finalized.
+The operations and their schemas are in `backend/openapi.json`; sessions, CSRF, accounts and the simulator token are specified in §3 (Sign-in and roles).
 
 | Capability | Admin | Dispatcher | Simulator | Anonymous |
 |---|---|---|---|---|
@@ -130,9 +130,6 @@ The [OpenAPI proposal](openapi-secured.json) defines the added operations and th
 | Archived machine index, detail and history | Yes | Yes | — | — |
 | Reading ingest and enabled simulation events | — | — | Active machines only | — |
 
-**Sessions and accounts.** Normalize usernames by trimming and lowercasing them before lookup and uniqueness checks. Store passwords with Argon2id and session identifiers as hashes. Issue a revocable session in the HttpOnly, SameSite=Lax `cnc_session` cookie (path `/api/v1`, Secure over HTTPS). Use a fixed eight-hour lifetime. Both login and session lookup return the account, its expiration and a session-bound CSRF token. Browser writes must come from the trusted web origin and send `X-CSRF-Token`. Login has no existing CSRF token, so require JSON, validate the origin and rate-limit attempts with an HTTP 429 response. Mark auth responses `Cache-Control: no-store`. Logout revokes the current session and clears the cookie. Disabling an account, resetting its password or changing its role revokes all its sessions. Reject attempts to disable oneself or the last enabled admin with 409. Provision the first admin and perform resets through an operator command using secrets supplied outside Git. Keep technicians separate from accounts.
-
-**Simulator.** Authenticate the runner using a deployment-specific bearer secret, separate from the human session cookie. Its fleet read returns active machines and its write scope covers simulator readings and enabled simulation events. Configure secrets separately for Compose and Azure. Never include a simulator credential in frontend assets. Keep `GET /health` public for probes. All business endpoints enforce permissions in FastAPI, including when accessed directly.
 
 **Machine fields.** Admins manage the name, code, model, customer, criticality, quality variant and installation date. Codes are canonical uppercase and remain unique across active and archived machines. Unknown customer IDs are invalid (422). Calculate hourly downtime cost from criticality (§5.3) and preserve it on edits unrelated to criticality. New records and the existing seed fleet start active. New records start in the `normal` simulation scenario with zero tool changes and no readings, predictions or recommendations. The system owns operational status, scenario, tool changes and history. The existing `PATCH /machines/{id}` accepts only `sim_scenario` in the secured release. Machine record edits use `PATCH /machines/{id}/record`.
 
@@ -578,6 +575,10 @@ Stack: Vite + React + TypeScript (strict), React Router, TanStack Query (polling
 | `/what-if` | What-if simulator | Sliders for the 6 inputs + machine selection → `POST /predict` (debounce 300 ms) → probability gauge, modes, recommendations, 2D/3D twin; marked limits (ΔT 8.6 K, speed 1,380, power 3,500 / 9,000 W) |
 | `/models` | Models & data | 2 required visualizations (from `/analytics/dataset`), algorithm comparison table, confusion matrix, PR curve, active model and threshold |
 | `/actions` | Action catalog | Read-only |
+| `/login` | Sign in | Username and password; returns to the page that was open when the session ended. Not shown in sample mode |
+| `/accounts` | Accounts | *(admin)* List, create and disable accounts; other roles see an access-denied screen |
+
+**Machine management** *(admin, live mode)*: Fleet overview has an *Add machine* form and the machine detail has *Edit machine* and *Archive machine* (`POST /machines`, `PATCH /machines/{id}/record`, `POST /machines/{id}/archive`); the 409 details `machine_code_taken`, `machine_has_open_work_orders` and `machine_archived` are shown as messages. An *Archived machines* list on Fleet overview links to the read-only history. The session boundary (`/auth/session`, `X-CSRF-Token` on every change, a 401 shows the session-expired flow and returns to the same page after sign-in) wraps all screens, the assistant included. Sample mode (`npm run dev`) skips sign-in and the admin-only screens.
 
 **3D digital twin** (timebox 2 days, fallback 2D SVG): a procedural model made of primitives (bed, table, column, spindle head, tool). No external 3D models.
 
@@ -680,7 +681,7 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
   - **Measured size** (`len()` in characters, 2026-12-07): the system prompt of the running demo (6 machines, 1 open recommendation, no work orders, model block) went from 5,614 characters (rules 1,536 + snapshot 4,053) with one JSON object per record to 3,519 (rules 1,841 + snapshot 1,653). A busier fixture in `tests/assistant/test_assistant_context.py` (6 machines each with a reading, a prediction and a primary recommendation; 6 recommendations, four with rationales from the engine's template (174–192 characters) plus an alternative and a tool-life rationale in the §5.4 format; 3 open work orders; the model block) is 3,364 characters of snapshot and 5,230 of system prompt; the tests fail above 3,700 and 5,600.
 - **Reading and the DB connection:** all open work orders (new, planned, in_progress) and open recommendations (proposed, accepted) are read by status (up to 1,000 each) and counted before `build_context` caps them (priority order for recommendations, newest first for work orders; the 5 newest closed work orders are read separately). The session is closed right after the snapshot is built, so no DB connection is held while waiting for Groq.
 - **Plain text:** rule 10 of the prompt asks for plain text, `- ` bullets, no bold, headings or tables, because the panel does not render Markdown (it adds about 100 characters to the rules; the size limits of the tests still hold).
-- **Sign-in (#95):** once sign-in (#95) lands, the assistant endpoint must require a signed-in user (`dependencies=USER`) and use #95's 429 error class instead of the local one.
+- **Sign-in:** the assistant endpoint requires a signed-in user (§3), like every business endpoint.
 - **Read-only:** the assistant cannot accept or reject recommendations or change machines or work orders; it points to the Recommendations and Work orders pages. The snapshot is declared as data, not instructions (notes are written by users).
 - **Limits:** 10 messages, a user message of at most 1000 characters and an assistant message (history) of at most 4000, so every answer the API can return (`max_tokens` 500) fits back in; `temperature` 0.2, `max_tokens` 500 (reasoning counts too: when Groq reports `finish_reason` `length` the response has `truncated: true`), timeout `ASSISTANT_TIMEOUT_S`. The Groq free tier allows 8,000 tokens per minute; when it is exceeded the API answers 429 and the panel shows "Too many questions right now. Try again in a minute."
 - **Errors:** 404 unknown `machine_id`; 422 invalid body (the last message must be from the user); 429 Groq rate limit; 502 Groq error, timeout or malformed answer; 503 `GROQ_API_KEY` not set (checked before any DB work). The key is never logged or returned.

@@ -1,11 +1,11 @@
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ApiError, getJson, postJson, setSessionToken } from './client';
-import type { components } from './secured-schema';
+import type { components } from './schema';
 
-export type Account = components['schemas']['Account'];
+export type Account = components['schemas']['AccountOut'];
 export type AccountCreate = components['schemas']['AccountCreate'];
 export type Credentials = components['schemas']['Credentials'];
-type Session = components['schemas']['Session'];
+type Session = components['schemas']['SessionOut'];
 type SessionState = { session: Session | null; expired: boolean };
 export const SESSION_KEY = ['session'] as const;
 export const ACCOUNTS_KEY = ['accounts'] as const;

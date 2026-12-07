@@ -1,8 +1,6 @@
 import type { components } from './schema';
-import type { components as secured } from './secured-schema';
 
-export type MachineDetail = components['schemas']['MachineDetail']
-  & Partial<Pick<secured['schemas']['MachineRecord'], 'archived_at'>>;
+export type MachineDetail = components['schemas']['MachineDetail'];
 export type Scenario = MachineDetail['sim_scenario'];
 export type Reading = components['schemas']['MachineReading'];
 export type Prediction = components['schemas']['MachinePrediction'];

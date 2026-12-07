@@ -255,7 +255,7 @@ def main() -> int:
         from smoke_test import Failed
     except ImportError:
         print(
-            "The ARCH-10 smoke_test.py from #32 / PR #75 must be available.",
+            "scripts/smoke_test.py must be next to this script (run it from the repository).",
             file=sys.stderr,
         )
         return 2

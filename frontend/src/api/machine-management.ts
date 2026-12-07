@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson, patchJson, postJson } from './client';
-import type { components } from './secured-schema';
+import type { components } from './schema';
 
 type Customer = components['schemas']['Customer'];
 type ArchivedMachine = components['schemas']['ArchivedMachine'];
