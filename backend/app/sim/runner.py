@@ -47,6 +47,9 @@ class SimSettings(BaseSettings):
     sim_tick_seconds: float = 5.0
     sim_wear_scale: float = 0.2
     sim_failures: bool = False
+    # A simulated failure needs a non-normal scenario whose AI4I failure rule
+    # held for this many consecutive cycles (time for the dispatcher to act).
+    sim_failure_after_cycles: int = 24
     # GET /machines every N cycles: a scenario change applies within N ticks.
     sim_refresh_cycles: int = 1
     sim_seed: int | None = None
@@ -62,6 +65,7 @@ class SimMachine:
     offline: bool
     state: generator.MachineState
     twf_limit_min: int
+    rule_streak: int = 0  # consecutive cycles in which a failure rule held
 
 
 @dataclass
@@ -141,6 +145,21 @@ def failure_mode(sim: SimMachine, reading: Mapping[str, Any]) -> str | None:
     return next((m for m in FAILURE_ORDER if m in modes), None)
 
 
+def due_failure(
+    sim: SimMachine, reading: Mapping[str, Any], after_cycles: int
+) -> str | None:
+    """The failure to simulate now, if any.
+
+    In normal operation the AI4I rules hit about 3 % of the readings, which
+    would stop the fleet every few seconds. A failure therefore needs an active
+    scenario whose rule held for ``after_cycles`` consecutive cycles: the story
+    "an ignored alert ends in a breakdown".
+    """
+    mode = failure_mode(sim, reading) if sim.scenario != "normal" else None
+    sim.rule_streak = sim.rule_streak + 1 if mode else 0
+    return mode if sim.rule_streak >= after_cycles else None
+
+
 class Runner:
     def __init__(
         self,
@@ -205,8 +224,10 @@ class Runner:
         for sim, reading in self.fleet.tick():
             self.post_reading(sim, reading)
             if self.settings.sim_failures:
-                mode = failure_mode(sim, reading)
+                after = self.settings.sim_failure_after_cycles
+                mode = due_failure(sim, reading, after)
                 if mode is not None:
+                    sim.rule_streak = 0
                     self.post_failure(sim, mode)
         self.cycle += 1
         return True

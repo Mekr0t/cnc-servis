@@ -381,10 +381,26 @@ def test_fleet_kpis(
     assert kpis["expected_loss_eur"] == pytest.approx(reco["risk_eur"])
     assert kpis["avoided_loss_eur"] == 0
 
+    # The MONITOR stub has a negative net benefit; a real action pays off.
+    db.get(Recommendation, reco["id"]).net_benefit_eur = 351.9
+    db.flush()
     wo = client.post(f"{API}/recommendations/{reco['id']}/accept", json={}).json()
     client.post(f"{API}/work-orders/{wo['id']}/complete", json={})
     fakes.set(0.01, CALM_MODES)
 
     after = client.get(f"{API}/analytics/fleet").json()
     assert after["expected_loss_eur"] == 0
-    assert after["avoided_loss_eur"] == pytest.approx(reco["net_benefit_eur"])
+    assert after["avoided_loss_eur"] == pytest.approx(351.9)
+
+
+def test_a_negative_net_benefit_avoids_nothing(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    reco = _first_reco(client, machine)
+    db.get(Recommendation, reco["id"]).net_benefit_eur = -19.0
+    db.flush()
+    wo = client.post(f"{API}/recommendations/{reco['id']}/accept", json={}).json()
+
+    client.post(f"{API}/work-orders/{wo['id']}/complete", json={})
+
+    assert client.get(f"{API}/analytics/fleet").json()["avoided_loss_eur"] == 0

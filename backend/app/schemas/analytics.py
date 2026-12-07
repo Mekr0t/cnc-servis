@@ -33,7 +33,8 @@ class FleetKpis(BaseModel):
         "recommendation, summed over machines"
     )
     avoided_loss_eur: float = Field(
-        description="sum of net_benefit_eur of completed recommendations"
+        description="sum of the positive net_benefit_eur of completed "
+        "recommendations (a negative one avoided nothing)"
     )
 
 
