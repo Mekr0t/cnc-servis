@@ -8,6 +8,10 @@ x-backend-env: &backend-env
   REPORTS_DIR: ${REPORTS_DIR:-/reports}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
   LOG_LEVEL: ${LOG_LEVEL:-info}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+  ASSISTANT_TIMEOUT_S: ${ASSISTANT_TIMEOUT_S:-20}
+  ASSISTANT_REASONING_EFFORT: ${ASSISTANT_REASONING_EFFORT-low}
   # entrypoint.sh: alembic upgrade head + seed before the command
   RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
 

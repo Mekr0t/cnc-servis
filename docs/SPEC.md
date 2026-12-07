@@ -100,6 +100,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
 | GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added; an `accepted` one counts until its work order is done, because the machine is still at risk), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
+| POST | `/assistant/chat` | Read-only AI assistant: body `{messages, machine_id?}` → `{answer, sources, model, context_at, truncated}` (§8.2). 503 without `GROQ_API_KEY`, 429 / 502 when Groq is rate limited / failing |
 
 ### Example: `POST /api/v1/predict`
 
@@ -176,6 +177,22 @@ One item per stored prediction. `ts` is the timestamp of the reading, `model_ver
 ```
 
 `top_factors` is filled only for predictions with `failure_probability >= threshold` (§4.6); below the threshold it is `null`, and the UI shows an empty state.
+
+### Example: `POST /api/v1/assistant/chat`
+
+```json
+// request: 1-10 messages, the last one from the user; a user message has 1-1000 characters,
+// an assistant message (history the client sends back) 1-4000
+{ "messages": [{"role": "user", "content": "Which machine is most at risk?"}], "machine_id": null }
+// response 200
+{
+  "answer": "CNC-03 (criticality A) has a 72.0 % failure probability, mostly heat dissipation. ...",
+  "sources": ["fleet KPIs", "machines overview", "recommendation 12", "work orders", "model rf-2026-12-06"],
+  "model": "openai/gpt-oss-120b",
+  "context_at": "2026-12-07T10:00:00Z",
+  "truncated": false
+}
+```
 
 ### Contract v1 (ARCH-05)
 
@@ -499,6 +516,8 @@ Stack: Vite + React + TypeScript (strict), React Router, TanStack Query (polling
 - tool rotation speed: proportional to the rotational speed (scaled)
 - for P1/P2 a pulsing red ring + labels via `<Html>` from drei
 
+**AI assistant panel** (§8.2): an *Assistant* button in the side menu opens a side panel on every page. The conversation lives only in component state (the last 10 messages are sent; the input is limited to 1000 characters, answers sent back as history may be longer); on `/machines/:id` the panel sends that `machine_id` and shows a "Context" hint. It offers example questions (English and Slovak), a typing indicator, an inline error with *Retry* (503, 429, 502, 404 and an unreachable server have their own messages), focus returns to the *Assistant* button when the panel closes, and Escape closes the panel only while focus is inside it, *Clear conversation*, and a "Based on: …" line from `sources`. Answers are rendered as plain text with simple `- ` bullets, no HTML; when `truncated` is true a muted "The answer was cut short." line follows the answer.
+
 States of every screen: loading, error (with a *Retry* button), empty data.
 
 ---
@@ -525,6 +544,11 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
 | `SIM_FAILURES` | `false` | Simulated failures (could) |
 | `SIM_REFRESH_CYCLES` | `1` | `GET /machines` every N cycles: a scenario change applies within N ticks (on Azure with `SIM_TICK_SECONDS=15` keep 1). Back to `normal` (a completed work order) recovers the machine at once |
+| `GROQ_API_KEY` | *(empty)* | AI assistant (§8.2). Empty = not configured, `POST /assistant/chat` answers 503. A secret: only in `.env` / Container Apps secrets |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq model id |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | OpenAI-compatible API root (API only, not in compose) |
+| `ASSISTANT_TIMEOUT_S` | `20` | Timeout of the Groq call in seconds |
+| `ASSISTANT_REASONING_EFFORT` | `low` | `reasoning_effort` sent to the reasoning model; unset = `low`, set but empty (`ASSISTANT_REASONING_EFFORT=`) = not sent |
 | `LOG_LEVEL` | `info` | |
 | `RUN_MIGRATIONS` | `true` | api image only: run `alembic upgrade head` + seed in `entrypoint.sh` before the command. The simulator sets `false` |
 
@@ -554,7 +578,7 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 
 **Model:** the artifacts are baked into the api image (§8), so no volume is needed. Fallback if the artifacts grow too big: an Azure Files volume mounted at `/models/current`.
 
-**Secrets:** the DB password / `DATABASE_URL` live only as Container Apps secrets, never in the repository.
+**Secrets:** the DB password / `DATABASE_URL` and `GROQ_API_KEY` (AI assistant, §8.2) live only as Container Apps secrets (the latter exposed to the `api` app as the env var `GROQ_API_KEY` via `secretref:`), never in the repository. Without it the app works, only the assistant answers 503.
 
 **CD:** the GitHub Actions workflow `.github/workflows/deploy.yml` (manual `workflow_dispatch`, later also on push to `main`): build → push to ACR → `az containerapp update`. Authentication uses an OIDC federated credential, so there is no long-lived secret in GitHub.
 
@@ -563,6 +587,29 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 **Cost and cleanup:** the subscription is Azure for Students credit. Rough monthly cost: PostgreSQL B1ms ≈ $13–15, ACR Basic ≈ $5, Container Apps mostly within the monthly free grant. Stop the PostgreSQL server and the simulator when not demoing, and delete the resource group after grading.
 
 **Consequences:** CORS is unnecessary in production because `web` proxies `/api` (same origin); DB retention (§2) matters more because of the simulator volume on a small server; the clean-clone test (§9) also includes an Azure deploy; the demo can run from the public URL, with local Docker Compose as a backup.
+
+### 8.2 AI assistant *(read-only)*
+
+`POST /api/v1/assistant/chat` answers questions about the live system ("which machine is most at risk?", "why P1 on CNC-03?"). Decision and alternatives: [ADR 0005](adr/0005-llm-assistant-groq.md).
+
+- **Data flow:** for every question the API builds a compact JSON snapshot from the existing services (`fleet_kpis`, `list_summaries`, open recommendations, work orders, the model report, and `detail` of `machine_id` when given), puts it into the system prompt (`app/services/assistant/`) and makes **one** call to Groq's OpenAI-compatible `chat/completions`. No tool calling, no RAG, no DB writes, no stored conversations: the client sends the history in `messages`.
+- **Snapshot:** `build_context` is a pure function (`now` is a parameter). All numbers are copied from the services; the code does the only conversions, so the LLM never converts: temperatures are given in °C only (`air_c`, `process_c`; `delta_t_k` stays in K), probabilities in percent only (`p_fail_pct`, `threshold_pct`); no Kelvin temperatures and no raw probability fractions are sent. Recommendations are ordered P1 first (at most 30), work orders: open ones (at most 20) plus the 5 latest closed. Of the model report only the headline metrics are kept, with the dummy baseline accuracy next to the accuracy; when the reports are missing the model block is left out.
+- **Language:** decided by the system prompt only, there is no language detection in code and no `language` field in the response. The prompt says: reply in Slovak if the user's last message is in Slovak, otherwise in English, never in any other language, and keep the names of the app's pages in English as they appear in the UI ("Fleet overview", "Recommendations", "Work orders", "What-if simulator", "Models & data"). After the call the answer is normalized: Unicode hyphens (U+2010 to U+2013) between letters or digits become `-`, so machine codes such as `CNC-02` stay searchable.
+- **Model and reasoning:** the default model `openai/gpt-oss-120b` is a reasoning model, so the request carries `reasoning_effort` from `ASSISTANT_REASONING_EFFORT` (default `low`; set but empty = not sent, Compose uses `${ASSISTANT_REASONING_EFFORT-low}` so an empty value is passed through). An empty `content` in the Groq response is treated as an upstream error (502).
+- **Snapshot encoding:** kept small because the free Groq tier allows 8,000 tokens per minute and the system prompt is sent with every question. Repeated records are tables of `columns` + `rows` (one array of values per record, the keys given once; the rules say so in one line); a column that is empty in every row is left out, whole floats are written as integers, times are UTC to the minute (`2026-12-07 17:33`). Top-level keys: `snapshot_at`, `units` (a one-line legend: `*_c` °C, `delta_t_k` K, `*_eur` €, `*_pct` %, `*_h` hours, model metrics 0–1, UTC), `fleet` (`open_recos_by_priority`, `expected_loss_eur`, `avoided_loss_eur`; the counts by status are left out because the machine rows carry the status), `machines`, `recommendations` (`total` + table), `work_orders` (`open_total` + table), `model`, and `focus_machine` (one plain object with `customer`, `model`, `downtime_cost_eur_per_h`, `installed`) when `machine_id` is given.
+  - `machines`: columns `code, criticality, variant, status, air_c, process_c, delta_t_k, rpm, torque_nm, wear_min, p_fail_pct, primary_reco_id`, rows grouped by customer (`rows_by_customer`: customer name → rows), so each customer name appears once. `primary_reco_id` points to the open primary recommendation instead of repeating its action, priority and deadline; it is given only when that recommendation is in the table, and a machine's primary recommendation is always kept, even past the cap of 30. Not included: the machine name and `id`, the simulator scenario (a demo control the assistant must not know about), the reading time, and `is_failure_predicted` (the rules say a failure is predicted when `p_fail_pct >= threshold_pct`).
+  - `recommendations`: columns `id, machine, action, priority, mode, p_fail_pct, downtime_h, accepted, risk_eur, action_cost_eur, net_benefit_eur, due_in_h, rationale, note` (`accepted` is a flag because only open recommendations are sent: `true` = accepted, `false` = proposed; `due_in_h` = hours from the snapshot to the deadline, negative = overdue). `mode`, `p_fail_pct` and `downtime_h` come from the recommendation's `factors`: rationales do not always state them (the alternative and tool-life rationales of §5.4 give neither the mode nor the probability, and no rationale gives the downtime). Whether a recommendation is primary follows from `primary_reco_id`.
+  - `work_orders`: columns `id, machine, action, priority, status, technician, planned, completed, cost_eur, notes`; the `kind` follows from the action and is left out.
+  - `model`: `winner`, `threshold_pct`, `test` (`f1`, `pr_auc`, `recall`, `precision`, `accuracy`, `dummy_baseline_accuracy`), `recall_per_mode`.
+  - **Glossary in the rules:** TWF tool wear failure, HDF heat dissipation failure, PWF power failure, OSF overstrain failure, RNF random failure; P1–P4 priority (P1 most urgent); criticality A/B/C (A most critical); variant L/M/H (product quality low/medium/high). The model is told to use these meanings and not to expand other abbreviations (it once expanded HDF as "high-damage failure").
+  - **Measured size** (`len()` in characters, 2026-12-07): the system prompt of the running demo (6 machines, 1 open recommendation, no work orders, model block) went from 5,614 characters (rules 1,536 + snapshot 4,053) with one JSON object per record to 3,519 (rules 1,841 + snapshot 1,653). A busier fixture in `tests/assistant/test_assistant_context.py` (6 machines each with a reading, a prediction and a primary recommendation; 6 recommendations, four with rationales from the engine's template (174–192 characters) plus an alternative and a tool-life rationale in the §5.4 format; 3 open work orders; the model block) is 3,364 characters of snapshot and 5,230 of system prompt; the tests fail above 3,700 and 5,600.
+- **Reading and the DB connection:** all open work orders (new, planned, in_progress) and open recommendations (proposed, accepted) are read by status (up to 1,000 each) and counted before `build_context` caps them (priority order for recommendations, newest first for work orders; the 5 newest closed work orders are read separately). The session is closed right after the snapshot is built, so no DB connection is held while waiting for Groq.
+- **Plain text:** rule 10 of the prompt asks for plain text, `- ` bullets, no bold, headings or tables, because the panel does not render Markdown (it adds about 100 characters to the rules; the size limits of the tests still hold).
+- **Sign-in (#95):** once sign-in (#95) lands, the assistant endpoint must require a signed-in user (`dependencies=USER`) and use #95's 429 error class instead of the local one.
+- **Read-only:** the assistant cannot accept or reject recommendations or change machines or work orders; it points to the Recommendations and Work orders pages. The snapshot is declared as data, not instructions (notes are written by users).
+- **Limits:** 10 messages, a user message of at most 1000 characters and an assistant message (history) of at most 4000, so every answer the API can return (`max_tokens` 500) fits back in; `temperature` 0.2, `max_tokens` 500 (reasoning counts too: when Groq reports `finish_reason` `length` the response has `truncated: true`), timeout `ASSISTANT_TIMEOUT_S`. The Groq free tier allows 8,000 tokens per minute; when it is exceeded the API answers 429 and the panel shows "Too many questions right now. Try again in a minute."
+- **Errors:** 404 unknown `machine_id`; 422 invalid body (the last message must be from the user); 429 Groq rate limit; 502 Groq error, timeout or malformed answer; 503 `GROQ_API_KEY` not set (checked before any DB work). The key is never logged or returned.
+- **Privacy:** the snapshot (synthetic fleet data) is sent to Groq, a third party. The key lives only on the backend.
 
 ---
 
