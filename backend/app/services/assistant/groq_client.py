@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 
 from app.core.config import Settings
-from app.services.errors import RateLimitError, UnavailableError, UpstreamError
+from app.services.errors import TooManyRequestsError, UnavailableError, UpstreamError
 
 TEMPERATURE = 0.2
 MAX_TOKENS = 500
@@ -45,7 +45,9 @@ def complete(
         if http_client is None:
             client.close()
     if response.status_code == 429:
-        raise RateLimitError("The language model is rate limited, try again shortly")
+        raise TooManyRequestsError(
+            "The language model is rate limited, try again shortly"
+        )
     if response.status_code >= 400:
         raise UpstreamError(f"The language model returned HTTP {response.status_code}")
     try:

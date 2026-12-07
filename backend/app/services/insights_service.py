@@ -81,12 +81,17 @@ def dataset_analysis(reports_dir: Path) -> DatasetAnalysis:
 def fleet_kpis(db: Session) -> FleetKpis:
     """KPIs of the fleet overview (SPEC §3)."""
     by_status = dict(
-        db.execute(select(Machine.status, func.count()).group_by(Machine.status)).all()
+        db.execute(
+            select(Machine.status, func.count())
+            .where(Machine.archived_at.is_(None))
+            .group_by(Machine.status)
+        ).all()
     )
     by_priority = dict(
         db.execute(
             select(Recommendation.priority, func.count())
-            .where(Recommendation.status.in_(OPEN))
+            .join(Machine)
+            .where(Recommendation.status.in_(OPEN), Machine.archived_at.is_(None))
             .group_by(Recommendation.priority)
         ).all()
     )
@@ -94,7 +99,12 @@ def fleet_kpis(db: Session) -> FleetKpis:
     # alternatives repeat the same risk_eur, so only the primary one counts.
     latest_risk = db.scalars(
         select(Recommendation.risk_eur)
-        .where(Recommendation.status.in_(OPEN), Recommendation.is_primary)
+        .join(Machine)
+        .where(
+            Recommendation.status.in_(OPEN),
+            Recommendation.is_primary,
+            Machine.archived_at.is_(None),
+        )
         .ext(distinct_on(Recommendation.machine_id))
         .order_by(Recommendation.machine_id, Recommendation.updated_at.desc())
     ).all()
@@ -103,7 +113,13 @@ def fleet_kpis(db: Session) -> FleetKpis:
     avoided = db.scalar(
         select(
             func.coalesce(func.sum(func.greatest(Recommendation.net_benefit_eur, 0)), 0)
-        ).where(Recommendation.status == RecommendationStatus.done)
+        )
+        .select_from(Recommendation)
+        .join(Machine)
+        .where(
+            Recommendation.status == RecommendationStatus.done,
+            Machine.archived_at.is_(None),
+        )
     )
     return FleetKpis(
         machine_counts_by_status=StatusCounts(

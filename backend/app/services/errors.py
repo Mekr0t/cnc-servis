@@ -10,6 +10,18 @@ class ServiceError(Exception):
     status_code = 500
 
 
+class UnauthorizedError(ServiceError):
+    """Not signed in (401)."""
+
+    status_code = 401
+
+
+class ForbiddenError(ServiceError):
+    """Signed in, but not allowed (403)."""
+
+    status_code = 403
+
+
 class NotFoundError(ServiceError):
     """Unknown id (404)."""
 
@@ -22,19 +34,30 @@ class ConflictError(ServiceError):
     status_code = 409
 
 
+class TooManyRequestsError(ServiceError):
+    """Too many requests: the sign-in limit or a rate-limited upstream service (429)."""
+
+    status_code = 429
+
+
 class UnavailableError(ServiceError):
     """A dependency is missing, e.g. no model is loaded (503)."""
 
     status_code = 503
 
 
-class RateLimitError(ServiceError):
-    """The upstream service refused the request, too many of them (429)."""
-
-    status_code = 429
-
-
 class UpstreamError(ServiceError):
     """The upstream service failed, timed out or answered nonsense (502)."""
 
     status_code = 502
+
+
+class InvalidValueError(ServiceError):
+    """A request field refers to something that does not exist (422); the API
+    answers with FastAPI's validation detail for ``field``."""
+
+    status_code = 422
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field

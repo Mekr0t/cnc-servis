@@ -15,7 +15,7 @@ from app.ml.explain import top_factors
 from app.ml.features import build_features, derive
 from app.ml.inference import failure_probability, mode_probabilities
 from app.ml.registry import ModelBundle
-from app.models import Machine, Prediction, SensorReading
+from app.models import Prediction, SensorReading
 from app.schemas.predictions import (
     IngestResult,
     MachinePrediction,
@@ -24,8 +24,7 @@ from app.schemas.predictions import (
 )
 from app.schemas.readings import ReadingIn, SensorValues
 from app.schemas.recommendations import WhatIfRecommendation
-from app.services import recommendation_service
-from app.services.errors import NotFoundError
+from app.services import machine_service, recommendation_service
 from app.services.model_service import ModelRuntime
 from app.services.prescriptive.config import DEFAULT_CONFIG
 from app.services.prescriptive.engine import (
@@ -91,13 +90,6 @@ def _engine(
     )
 
 
-def _machine(db: Session, machine_id: int) -> Machine:
-    machine = db.get(Machine, machine_id)
-    if machine is None:
-        raise NotFoundError(f"Machine {machine_id} not found")
-    return machine
-
-
 def prediction_out(pred: Prediction) -> MachinePrediction:
     return MachinePrediction(
         id=pred.id,
@@ -122,7 +114,7 @@ def ingest_reading(
 ) -> IngestResult:
     """Store the reading, predict, prescribe, store everything; commit."""
     now = now or datetime.now(UTC)
-    machine = _machine(db, machine_id)
+    machine = machine_service.get_active(db, machine_id, lock=True)
     models = runtime.active(db)
 
     reading = SensorReading(
@@ -168,7 +160,7 @@ def what_if(
     now = now or datetime.now(UTC)
     bundle = runtime.require_bundle()
     if body.machine_id is not None:
-        machine = _machine(db, body.machine_id)
+        machine = machine_service.get(db, body.machine_id)
         context = MachineContext(machine.criticality, machine.hourly_downtime_cost_eur)
     else:
         context = MachineContext(
@@ -201,7 +193,7 @@ def list_readings(
     db: Session, machine_id: int, since: datetime | None, limit: int
 ) -> Sequence[SensorReading]:
     """The latest ``limit`` readings (after ``since``), ts ascending."""
-    _machine(db, machine_id)
+    machine_service.get(db, machine_id)
     query = select(SensorReading).where(SensorReading.machine_id == machine_id)
     if since is not None:
         query = query.where(SensorReading.ts > since)
@@ -213,7 +205,7 @@ def list_predictions(
     db: Session, machine_id: int, since: datetime | None, limit: int
 ) -> list[MachinePrediction]:
     """The latest ``limit`` predictions (after ``since``), ts ascending."""
-    _machine(db, machine_id)
+    machine_service.get(db, machine_id)
     query = (
         select(Prediction)
         .options(joinedload(Prediction.model))
