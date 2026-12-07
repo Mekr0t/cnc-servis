@@ -1,0 +1,52 @@
+{
+  "seed": 42,
+  "machines": 6,
+  "cycles_per_machine": 5000,
+  "ai4i_rows": 10000,
+  "metrics": {
+    "air_mean": {
+      "ai4i": 300.0049,
+      "sim": 299.671
+    },
+    "air_std": {
+      "ai4i": 2.0003,
+      "sim": 2.1245
+    },
+    "process_mean": {
+      "ai4i": 310.0056,
+      "sim": 309.7617
+    },
+    "process_std": {
+      "ai4i": 1.4837,
+      "sim": 1.5366
+    },
+    "delta_t_mean": {
+      "ai4i": 10.0006,
+      "sim": 10.0907
+    },
+    "delta_t_std": {
+      "ai4i": 1.0011,
+      "sim": 1.0364
+    },
+    "speed_mean": {
+      "ai4i": 1538.7761,
+      "sim": 1540.5576
+    },
+    "speed_std": {
+      "ai4i": 179.2841,
+      "sim": 179.0281
+    },
+    "torque_mean": {
+      "ai4i": 39.9869,
+      "sim": 39.9727
+    },
+    "torque_std": {
+      "ai4i": 9.9689,
+      "sim": 10.0085
+    },
+    "speed_torque_corr": {
+      "ai4i": -0.875,
+      "sim": -0.8929
+    }
+  }
+}
