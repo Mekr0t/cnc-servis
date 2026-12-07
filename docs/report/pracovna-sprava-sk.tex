@@ -22,7 +22,8 @@
 CNC Servis odhaduje pravdepodobnosť poruchy CNC frézy z prevádzkových meraní.
 Na syntetických dátach AI4I 2020 porovnávame predikčné modely a na príklade
 prehrievania ukazujeme, ako môže dispečer vybrať zásah podľa očakávanej
-straty, ceny opravy a dĺžky odstávky.
+straty, ceny opravy a dĺžky odstávky. Predikcie vysvetľujeme a systém beží
+v Azure.
 \end{abstract}
 
 \section{Kto rozhoduje a podľa čoho}
@@ -87,22 +88,24 @@ poruchy naprieč rôznymi prahmi. Typ poruchy nie je vstupom binárneho
 modelu: pri skutočnom rozhodovaní ho ešte nepoznáme.
 
 \begin{center}
-\begin{tabular}{@{}lrrr@{}}
+\begin{tabular}{@{}lrrrrr@{}}
 \toprule
-Model & F1 & Záchytnosť & PR-AUC \\
+Model & F1 & Záchytnosť & Presnosť & PR-AUC & Správnosť \\
 \midrule
-Vždy bez poruchy & 0,000 & 0,000 & 0,034 \\
-Logistická regresia & 0,283 & 0,868 & 0,449 \\
-Random Forest & 0,862 & 0,779 & 0,873 \\
-XGBoost & 0,671 & 0,868 & 0,889 \\
+Vždy bez poruchy & 0,000 & 0,000 & 0,000 & 0,034 & 0,966 \\
+Logistická regresia & 0,283 & 0,868 & 0,169 & 0,449 & 0,851 \\
+Random Forest & 0,862 & 0,779 & 0,964 & 0,873 & 0,992 \\
+XGBoost & 0,671 & 0,868 & 0,546 & 0,889 & 0,971 \\
 \bottomrule
 \end{tabular}
 \par\small Testovacia množina; učené modely používajú aj odvodené vstupy.
-F1 a záchytnosť sú pri spoločnom prahu 0,5. Zdroj: \cite{vysledky}.
+F1, záchytnosť, presnosť a správnosť sú pri spoločnom prahu 0,5.
+Zdroj: \cite{vysledky}.
 \end{center}
 
-Aj stratégia „nikdy nehlás poruchu“ má na teste správnosť 96,6\,\%,
-ale nezachytí ani jednu poruchu. Random Forest dosiahol na teste vyššie F1
+Aj stratégia „nikdy nehlás poruchu“ má na teste správnosť 96,6\,\%
+(posledný stĺpec tabuľky), ale nezachytí ani jednu poruchu; správnosť preto
+posudzujeme len spolu s touto základnou hodnotou. Random Forest dosiahol na teste vyššie F1
 než XGBoost, kým XGBoost mal vyššiu testovaciu PR-AUC. Pre nasadenie bol
 vybraný Random Forest podľa tréningovej validácie; test na výber neslúžil.
 
@@ -123,6 +126,33 @@ v určitom intervale. Binárny model pri zvolenom prahu zachytil len
 najviac 30 minút do hranice 200 minút zaradí výmena medzi odporúčania,
 aj keď by samotný ekonomický výpočet výmenu nevybral.
 
+\subsection*{Prečo model hlási poruchu}
+Dispečer pri výstrahe uvidí tri faktory, ktoré k predikcii prispeli najviac
+(metóda SHAP \cite{shap}). Počítajú sa len pri predikcii nad prahom 0,19.
+Ide o relatívny vplyv vstupov, nie o percentá pravdepodobnosti, a nie o dôkaz
+fyzickej príčiny. Overili sme, či vysvetlenia zodpovedajú pravidlám, podľa
+ktorých sa dáta tvorili, hoci model tie pravidlá ani typy porúch nepozná.
+Na testovacej množine sa nad prahom označilo 73 z 2\,000 meraní
+(zdroj: \cite{vysledky}).
+
+\begin{center}
+\begin{tabular}{@{}llr@{}}
+\toprule
+Typ poruchy & Očakávaný faktor & Medzi tromi faktormi \\
+\midrule
+HDF & rozdiel teplôt & 27 z 28 označených \\
+PWF & výkon & 13 z 13 \\
+OSF & súčin momentu a opotrebenia & 16 z 16 \\
+TWF & opotrebenie nástroja & označené len 1 z 10 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Pri HDF je rozdiel teplôt druhý (0,173) hneď za otáčkami (0,181), čo
+zodpovedá tomu, že porucha závisí od malého rozdielu teplôt aj od nízkych
+otáčok. Pri TWF je vysvetlenie slabé, lebo model túto poruchu takmer
+nezachytí; to je vlastnosť dát a rieši ju pravidlo životnosti nástroja.
+
 \clearpage
 \section{Výber zásahu: príklad CNC-03}
 Pre každý typ poruchy sa jeho odhadovaná pravdepodobnosť násobí cenou
@@ -131,6 +161,32 @@ straty sa odpočíta materiál, práca, odstávka a spomalenie výroby.
 Hodinová strata závisí od kritickosti stroja: pri A je to 250~€, pri B
 150~€ a pri C 80~€. Sadzba práce je 45~€/h. Ide o predpoklady katalógu
 pre demonštráciu, nie o namerané ceny servisných firiem.
+
+Systém vyberá z ôsmich zásahov piatich typov (tabuľka nižšie; zdroj:
+\cite{spec}). Pri každom sa hodnotia štyri činitele: riziko (očakávaná
+strata podľa pravdepodobnosti poruchy), náklad zásahu, čas (termín a dĺžka
+odstávky) a priorita podľa kritickosti stroja. Každé odporúčanie nesie
+aj jednovetové zdôvodnenie, ktoré dispečer číta pri rozhodovaní.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xrrrr>{\raggedright\arraybackslash}X@{}}
+\toprule
+Typ & Zásah & Mater. (€) & Práca (h) & Odst. (h) & Spom. (h) & Kedy sa ponúka \\
+\midrule
+okamžitý & Okamžité odstavenie a servisný zásah & 0 & 3 & 3 & 0 & len pri P1 \\
+preventívny & Výmena nástroja (frézy) & 120 & 0,5 & 0,5 & 0 & opotrebovanie $\geq 60$ min \\
+ & Servis chladenia & 90 & 1,5 & 1,5 & 0 & vždy \\
+ & Diagnostika pohonu vretena a kabeláže & 150 & 2 & 2 & 0 & vždy \\
+parametre & Úprava otáčok & 0 & 0,1 & 0 & 0,2 & vždy \\
+ & Zníženie zaťaženia & 0 & 0,1 & 0 & 0,5 & moment $\geq 45$ Nm \\
+plánovanie & Presun náročnej zákazky na iný stroj & 50 & 0 & 0 & 0,3 & opotrebovanie $\geq 100$ min \\
+sledovanie & Zvýšené sledovanie a kontrola pri najbližšej odstávke & 10 & 0,2 & 0 & 0 & ak nič iné nevyhovuje \\
+\bottomrule
+\end{tabularx}
+\par\small Odst. je odstávka stroja, Spom. spomalenie výroby vyjadrené
+v hodinách ekvivalentnej odstávky.
+\end{center}
 
 V ilustračnom scenári zo špecifikácie \cite{spec} ide o stroj triedy B,
 s pravdepodobnosťou poruchy 72\,\%, rozdielom teplôt 8,3~K a otáčkami
@@ -194,8 +250,28 @@ a výber zásahu, výsledok však vráti iba do prehliadača.
 \textbf{Tréning a nasadenie.} Tréning aj API používajú rovnaký výpočet
 príznakov. API pri štarte načíta uložený model s prahom, takže spracovanie
 nového merania nevyžaduje ďalší tréning. Lokálne služby spája Docker
-Compose; v návrhu pre Azure bežia web, API a simulátor v Container Apps
-a dáta uchováva spravovaná služba Azure Database for PostgreSQL.
+Compose. Systém beží aj v Azure: web, API a simulátor v Azure Container Apps
+a dáta uchováva spravovaná služba Azure Database for PostgreSQL. Po úspešnom
+CI nasadí novú verziu workflow GitHub Actions \cite{azure}.
+
+\textbf{Simulátor a uzavretá slučka.} Simulátor generuje merania pre šesť
+strojov a je kalibrovaný podľa AI4I: pri bežnej prevádzke vychádza stredný
+rozdiel teplôt 10,091~K oproti 10,001~K v dátach a korelácia otáčok
+a momentu $-0{,}893$ oproti $-0{,}875$ \cite{sim}. Scenáre prehrievania,
+preťaženia, výkonu a opotrebenia posúvajú stroj do poruchového stavu.
+Simulovaná porucha stroj prepne do stavu offline a vznikne príkaz s prioritou
+P1. Dokončené odporúčania sa započítajú do ukazovateľa flotily
+\emph{odvrátená strata}.
+
+\textbf{AI asistent.} Panel v aplikácii odpovedá na otázky o živom systéme,
+napríklad ktorý stroj je najviac ohrozený. Je len na čítanie: nič neprijíma
+ani nemení. API pri každej otázke zostaví stručný snímok stavu (flotila,
+stroje, otvorené odporúčania, pracovné príkazy a metriky modelu) a jedným
+volaním ho pošle jazykovému modelu (Groq, \texttt{openai/gpt-oss-120b}).
+Odpovedá po slovensky alebo po anglicky podľa otázky. Odpovedá len zo snímku
+a môže sa mýliť, preto čísla treba overiť na obrazovkách. Poskytovateľ
+dostáva iba syntetické údaje a bezplatná úroveň má limit na počet
+spracovaných tokenov za minútu \cite{spec}.
 
 \clearpage
 \subsection*{Ako predviesť rozhodnutie dispečera}
@@ -238,7 +314,15 @@ UCI Machine Learning Repository, 2020. \url{https://doi.org/10.24432/C5HS5C}.
 grafy z \texttt{ml/reports/figures/}. Modely:
 \href{https://scikit-learn.org/}{scikit-learn} a
 \href{https://xgboost.readthedocs.io/}{XGBoost}.
-\bibitem{spec} CNC Servis: \texttt{docs/SPEC.md}, najmä §3 (API)
-a §5 (katalóg, náklady, príklad a validačné scenáre).
+\bibitem{spec} CNC Servis: \texttt{docs/SPEC.md}, najmä §3 (API),
+§5 (katalóg, náklady, príklad a validačné scenáre), §8.1 (Azure)
+a §8.2 (AI asistent).
+\bibitem{shap} S. M. Lundberg, S.-I. Lee: \emph{A Unified Approach to
+Interpreting Model Predictions}. Advances in Neural Information Processing
+Systems 30 (NeurIPS), 2017. Čísla vysvetlení: \texttt{ml/reports/shap.json}.
+\bibitem{sim} CNC Servis: validácia simulátora voči AI4I
+(\texttt{ml/reports/sim_check.json}; 6 strojov, 5\,000 cyklov, seed 42).
+\bibitem{azure} CNC Servis: \texttt{infra/azure/README.md},
+\texttt{.github/workflows/deploy.yml} a \texttt{docs/SPEC.md} §8.1.
 \end{thebibliography}
 \end{document}
