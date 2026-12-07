@@ -3,7 +3,6 @@ import type {
   AcceptInput, CompleteInput, DispatchRecommendation, DispatchWorkOrder, Technician, UpdateOrder,
 } from './dispatch-contract';
 import type { Machine } from './fleet';
-import { samplePredictionBrief } from './sample-machine-fields';
 import { samplePreview, sampleRecommendation } from './sample-recommendation';
 
 const now = Date.now();
@@ -151,8 +150,8 @@ export function sampleCompletionTime(machineId: number) {
   return completed.get(machineId);
 }
 
-export function sampleDispatchMachine(id: number) {
-  if (!touched.has(id)) return undefined;
+export function sampleDispatchStatus(id: number): Machine['status'] | undefined {
+  if (id !== 4 && id !== 5 && !touched.has(id)) return undefined;
   const open = sampleRecommendations().filter((rec) => rec.machine_id === id
     && (rec.status === 'proposed' || rec.status === 'accepted')).sort((a, b) => a.priority.localeCompare(b.priority));
   const lead = open.find((item) => item.is_primary);
@@ -162,17 +161,7 @@ export function sampleDispatchMachine(id: number) {
     return sampleActionsWithDowntime.has(order.action_code) || (rec?.factors?.downtime_hours ?? 0) > 0;
   });
   const severity = { P1: 'critical', P2: 'warning', P3: 'attention', P4: 'ok' } as const;
-  const status: Machine['status'] = downtime ? 'maintenance' : lead ? severity[lead.priority] : 'ok';
-  const failure_probability = lead ? ({ P1: 0.91, P2: 0.72, P3: 0.38, P4: 0.12 })[lead.priority] : 0.12;
-  return {
-    status,
-    latest_prediction: samplePredictionBrief(failure_probability),
-    primary_recommendation: lead ? {
-      id: lead.id, action_code: lead.action_code, action_name: lead.action_name, priority: lead.priority,
-    } : null,
-    risk: lead?.risk_eur ?? 0,
-    priorities: open.map((item) => item.priority),
-  };
+  return downtime ? 'maintenance' : lead ? severity[lead.priority] : 'ok';
 }
 
 export function sampleAvoidedLoss(): number {

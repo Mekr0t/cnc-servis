@@ -2,7 +2,7 @@ import { TOOL_LIFE_MIN } from '../lib/what-if-limits';
 import { ApiError } from './client';
 import { sampleMachineFields, SAMPLE_THRESHOLD } from './sample-machine-fields';
 import { samplePreview, sampleRecommendation } from './sample-recommendation';
-import { sampleCompletionTime, sampleDispatchMachine, sampleOrders, sampleRecommendations, sampleToolChanges } from './dispatch-mock';
+import { sampleCompletionTime, sampleDispatchStatus, sampleOrders, sampleRecommendations, sampleToolChanges } from './dispatch-mock';
 import type { MachineDetail, Prediction, Reading, Recommendation, Scenario, WorkOrder } from './machine-detail-contract';
 
 const interval = 5_000;
@@ -14,24 +14,25 @@ const sampleModels = ['VMC 850', 'VMC 850', '5AX 650', 'HMC 500', 'CM 400', 'CM 
 const profiles = {
   normal: { air: 300, process: 310.5, speed: 1510, torque: 42, wear: 85, probability: 0.12 },
   overheat: { air: 302.1, process: 310.4, speed: 1310, torque: 52.3, wear: 140, probability: 0.72 },
-  overload: { air: 302, process: 312, speed: 1390, torque: 68, wear: 175, probability: 0.90 },
+  overload: { air: 302, process: 312, speed: 1390, torque: 68, wear: 175, probability: 0.91 },
   power: { air: 300, process: 311, speed: 1510, torque: 15, wear: 30, probability: 0.85 },
   wear: { air: 300, process: 310.5, speed: 1510, torque: 44, wear: 185, probability: 0.42 },
 } satisfies Record<Scenario, Record<string, number>>;
 
 function history(id: number) {
   if (id < 1 || id > 6) throw new ApiError(404);
-  const existing = changes.get(id);
-  if (existing) {
-    const completedAt = sampleCompletionTime(id);
-    if (completedAt !== undefined && completedAt > existing[existing.length - 1].at) {
-      existing.push({ scenario: 'normal', at: completedAt });
-    }
-    return existing;
+  let events = changes.get(id);
+  if (!events) {
+    events = [id === 5 ? { scenario: 'overload', at: startupTime - warmup - interval }
+      : { scenario: 'normal', at: startupTime }];
+    changes.set(id, events);
   }
-  const initial: Array<{ scenario: Scenario; at: number }> = [{ scenario: 'normal', at: startupTime }];
-  changes.set(id, initial);
-  return initial;
+  const completedAt = sampleCompletionTime(id);
+  if (completedAt !== undefined && completedAt >= events[events.length - 1].at
+    && events[events.length - 1].scenario !== 'normal') {
+    events.push({ scenario: 'normal', at: completedAt });
+  }
+  return events;
 }
 
 function sample(id: number, at: number) {
@@ -76,23 +77,42 @@ function sample(id: number, at: number) {
       { feature: 'rotational_speed_rpm', value: reading.rotational_speed_rpm, contribution: 0.22 },
     ] : null,
   };
-  return { reading, prediction };
+  return { reading, prediction, scenario };
 }
 
-export function getSampleMachine(id: number): MachineDetail {
+function latestSampleAt(id: number, now = Date.now()) {
+  return Math.max(Math.floor(now / interval) * interval, sampleCompletionTime(id) ?? 0);
+}
+
+export function getSampleMachineSnapshot(id: number, now = Date.now()) {
   const timeline = history(id);
-  const { reading, prediction } = sample(id, Date.now());
+  const { reading, prediction, scenario } = sample(id, latestSampleAt(id, now));
   const { failure_probability, is_failure_predicted, ts } = prediction;
-  const dispatch = sampleDispatchMachine(id);
-  return {
+  const dispatchStatus = sampleDispatchStatus(id);
+  const status = dispatchStatus ?? (failure_probability >= 0.8 ? 'critical' : is_failure_predicted ? 'warning' : 'ok');
+  const machine: MachineDetail = {
     ...sampleMachineFields(id), customer_id: id <= 3 ? 1 : 2, model: sampleModels[id - 1],
     hourly_downtime_cost_eur: id === 5 ? 250 : 150, installed_at: null,
     latest_reading: reading, latest_prediction: { failure_probability, is_failure_predicted, ts },
-    primary_recommendation: dispatch?.primary_recommendation ?? null,
-    status: dispatch?.status ?? (failure_probability >= 0.8 ? 'critical' : is_failure_predicted ? 'warning' : 'ok'),
+    primary_recommendation: null,
+    status,
     sim_scenario: timeline[timeline.length - 1].scenario,
     tool_change_seq: sampleToolChanges(id).length,
   };
+  const recommendations = dispatchStatus !== undefined
+    ? sampleRecommendations().filter((item) => item.machine_id === id)
+    : scenarioRecommendations(machine, prediction, scenario);
+  const open = recommendations.filter((item) => item.status === 'proposed' || item.status === 'accepted');
+  const primary = open.filter((item) => item.is_primary).sort((a, b) => a.priority.localeCompare(b.priority))[0];
+  if (primary) {
+    const { id, action_code, action_name, priority } = primary;
+    machine.primary_recommendation = { id, action_code, action_name, priority };
+  }
+  return { machine, recommendations, open, risk: primary?.risk_eur ?? 0 };
+}
+
+export function getSampleMachine(id: number): MachineDetail {
+  return getSampleMachineSnapshot(id).machine;
 }
 
 export function changeSampleScenario(id: number, scenario: Scenario): MachineDetail {
@@ -102,14 +122,16 @@ export function changeSampleScenario(id: number, scenario: Scenario): MachineDet
 }
 
 export function getSampleTelemetry(id: number, limit: number) {
-  const last = Math.max(Math.floor(Date.now() / interval) * interval, sampleToolChanges(id).at(-1) ?? 0);
+  const last = latestSampleAt(id);
   const points = Array.from({ length: limit }, (_, index) => sample(id, last - (limit - index - 1) * interval));
   return { readings: points.map((point) => point.reading), predictions: points.map((point) => point.prediction) };
 }
 
 export function getSampleRecommendations(id: number): Recommendation[] {
-  if (sampleDispatchMachine(id)) return sampleRecommendations().filter((item) => item.machine_id === id);
-  const machine = getSampleMachine(id);
+  return getSampleMachineSnapshot(id).recommendations;
+}
+
+function scenarioRecommendations(machine: MachineDetail, prediction: Prediction, scenario: Scenario): Recommendation[] {
   if (machine.status !== 'warning' && machine.status !== 'critical') return [];
   const actions = {
     normal: ['MONITOR', 'Monitor machine', 'Continue monitoring the telemetry.'],
@@ -118,8 +140,7 @@ export function getSampleRecommendations(id: number): Recommendation[] {
     power: ['DRIVE_INSPECTION', 'Inspect the drive', 'The estimated power is outside the working range.'],
     wear: ['TOOL_REPLACE', 'Replace the tool', 'Tool age is close to the service limit.'],
   } satisfies Record<Scenario, [string, string, string]>;
-  const [action_code, action_name, rationale] = actions[machine.sim_scenario];
-  const { prediction } = sample(id, Date.now());
+  const [action_code, action_name, rationale] = actions[scenario];
   const priority = machine.status === 'critical' ? 'P1' : 'P2';
   const risk_eur = prediction.failure_probability * machine.hourly_downtime_cost_eur;
   const suggestion = samplePreview(
@@ -128,7 +149,7 @@ export function getSampleRecommendations(id: number): Recommendation[] {
     { p_failure: prediction.failure_probability, most_likely_mode: null, criticality: machine.criticality,
       downtime_hours: 0, hourly_downtime_cost_eur: machine.hourly_downtime_cost_eur, deadline_hours: priority === 'P1' ? 1 : 8 },
   );
-  return [sampleRecommendation(suggestion, id * 100 + 1, id, prediction.id, prediction.ts)];
+  return [sampleRecommendation(suggestion, machine.id * 100 + 1, machine.id, prediction.id, prediction.ts)];
 }
 
 export function getSampleWorkOrders(id: number): WorkOrder[] {
