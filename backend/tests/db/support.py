@@ -101,3 +101,11 @@ def recos(db: Session, machine: Machine) -> list[Recommendation]:
             select(Recommendation).where(Recommendation.machine_id == machine.id)
         )
     )
+
+
+def reco_of(
+    db: Session, machine: Machine, code: str = "SPEED_ADJUST"
+) -> Recommendation:
+    """The one open recommendation of an action (the S2 primary by default)."""
+    [row] = [r for r in recos(db, machine) if r.action_code == code]
+    return row

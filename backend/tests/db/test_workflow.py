@@ -15,8 +15,18 @@ from app.models import Machine, Recommendation, Technician
 API = "/api/v1"
 
 
+@pytest.fixture(autouse=True)
+def _unknown_cause(fakes: Fakes) -> None:
+    """p = 0.72 without a known mode: the engine's fallback, one MONITOR recommendation
+    (SPEC §5.4 step 5), so these workflow tests deal with a single open
+    recommendation. Several recommendations are covered in test_ingest.py."""
+    fakes.set(0.72, CALM_MODES)
+
+
 def _first_reco(client: TestClient, machine: Machine) -> dict[str, Any]:
-    [reco] = ingest(client, machine.id)["recommendations"]
+    [reco] = [
+        r for r in ingest(client, machine.id)["recommendations"] if r["is_primary"]
+    ]
     return reco
 
 

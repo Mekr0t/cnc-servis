@@ -32,6 +32,7 @@ from support import (
     count,
     fake_bundle,
     ingest,
+    reco_of,
     recos,
 )
 
@@ -59,7 +60,12 @@ def test_overheating_reading_creates_prediction_and_recommendation(
     assert pred["derived"]["delta_t_k"] == pytest.approx(8.2)
     assert pred["derived"]["tool_life_remaining_min"] == 60
 
-    [reco] = body["recommendations"]
+    # SPEC §5.5: SPEED_ADJUST (primary), then COOLING_SERVICE.
+    assert [r["action_code"] for r in body["recommendations"]] == [
+        "SPEED_ADJUST",
+        "COOLING_SERVICE",
+    ]
+    reco = body["recommendations"][0]
     assert reco["machine_code"] == "CNC-02"
     assert reco["priority"] == "P2"  # p >= 0.5, criticality B
     assert reco["is_primary"] is True
@@ -72,7 +78,7 @@ def test_overheating_reading_creates_prediction_and_recommendation(
     assert reading.quality_variant == "M"  # from the machine
     assert reading.source == "simulator"
     assert count(db, Prediction) == 1
-    assert len(recos(db, machine)) == 1
+    assert len(recos(db, machine)) == 2
     db.refresh(machine)
     assert machine.status == "warning"  # P2
 
@@ -95,7 +101,7 @@ def test_a_repeated_need_updates_the_open_recommendation(
     ingest(client, machine.id)
     second = ingest(client, machine.id)
 
-    [row] = recos(db, machine)
+    row = reco_of(db, machine)
     assert row.prediction_id == second["prediction"]["id"]
     assert row.miss_count == 0
 
@@ -105,18 +111,18 @@ def test_a_higher_priority_escalates_a_lower_one_does_not(
 ) -> None:
     fakes.set(0.6)
     ingest(client, machine.id)
-    [p2] = recos(db, machine)
+    p2 = reco_of(db, machine)
     p2_deadline = p2.deadline_at
 
     fakes.set(0.85)
     ingest(client, machine.id)
-    [p1] = recos(db, machine)
+    p1 = reco_of(db, machine)
     assert p1.priority == "P1"
     assert p1.deadline_at < p2_deadline
 
     fakes.set(0.6)
     ingest(client, machine.id)
-    [still] = recos(db, machine)
+    still = reco_of(db, machine)
     assert (still.priority, still.deadline_at) == ("P1", p1.deadline_at)
 
 
@@ -128,13 +134,12 @@ def test_a_proposed_recommendation_expires_after_three_misses(
 
     for misses in (1, 2):
         ingest(client, machine.id, tool_wear_min=20)
-        [row] = recos(db, machine)
+        row = reco_of(db, machine)
         assert (row.status, row.miss_count) == ("proposed", misses)
 
     body = ingest(client, machine.id, tool_wear_min=20)
     assert body["recommendations"] == []
-    [row] = recos(db, machine)
-    assert row.status == "expired"
+    assert {r.status for r in recos(db, machine)} == {"expired"}
     db.refresh(machine)
     assert machine.status == "ok"
 
@@ -143,7 +148,7 @@ def test_an_accepted_recommendation_is_never_changed(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
     ingest(client, machine.id)
-    [row] = recos(db, machine)
+    row = reco_of(db, machine)
     row.status = "accepted"
     db.flush()
 
@@ -151,7 +156,7 @@ def test_an_accepted_recommendation_is_never_changed(
     for _ in range(4):
         ingest(client, machine.id, tool_wear_min=20)
 
-    [row] = recos(db, machine)
+    row = reco_of(db, machine)
     assert (row.status, row.miss_count) == ("accepted", 0)
 
 

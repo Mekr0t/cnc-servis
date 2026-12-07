@@ -52,6 +52,8 @@ class EngineConfig:
     # cause is unknown (SPEC §5.6, S6).
     mode_signal_min: float = 0.05
     fallback_action: str = "MONITOR"
+    # The tool-life rule (ADR 0003) recommends this catalog action.
+    tool_life_action: str = "TOOL_REPLACE"
 
     # Machine context of POST /predict without machine_id (SPEC §3).
     default_criticality: str = "B"

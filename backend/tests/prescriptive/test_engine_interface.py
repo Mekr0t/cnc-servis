@@ -1,6 +1,6 @@
-"""Prescriptive engine: the parts fixed by ARCH-06 (SPEC §5.4 steps 1, 2, 5).
+"""Prescriptive engine: the interface fixed by ARCH-06 (priority, costs, contract).
 
-The scenarios S1–S6 (SPEC §5.6) with the full algorithm come with DOM-04.
+The full algorithm and scenarios S1–S6 are in test_engine_scenarios.py.
 """
 
 from __future__ import annotations
@@ -86,9 +86,9 @@ def test_s6_unknown_mode_falls_back_to_monitor() -> None:
 
 
 def test_factors_have_the_contract_fields() -> None:
-    [rec] = recommend(
+    rec = recommend(
         _pred(0.72, HDF=0.68), _reading(140, 52.3), B, CATALOG, NOW
-    ).recommendations
+    ).recommendations[0]
 
     assert set(rec.factors) == {
         "p_failure",
