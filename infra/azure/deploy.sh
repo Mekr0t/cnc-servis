@@ -3,6 +3,8 @@
 #
 #   bash infra/azure/deploy.sh plan     what would be created and the cost; changes nothing
 #   bash infra/azure/deploy.sh up       create what is missing, build, push and deploy
+#   bash infra/azure/deploy.sh release  deploy the checked-out commit to what `up` created
+#   bash infra/azure/deploy.sh github   let GitHub Actions run `release` (once)
 #   bash infra/azure/deploy.sh status   URLs and the state of every part
 #   bash infra/azure/deploy.sh stop     stop the DB and the apps (saves credit)
 #   bash infra/azure/deploy.sh start    start them again before a demo
@@ -22,6 +24,8 @@ LOCATION=${AZURE_LOCATION:-germanywestcentral}
 DB_LOCATION=${AZURE_DB_LOCATION:-denmarkeast}
 ENVIRONMENT=cae-cnc-servis
 IDENTITY=id-cnc-servis
+GITHUB_IDENTITY=id-cnc-github
+GITHUB_REPO=Mekr0t/cnc-servis
 DB_NAME=cnc
 DB_USER=cncadmin
 PROVIDERS=(Microsoft.App Microsoft.ContainerRegistry Microsoft.DBforPostgreSQL Microsoft.ManagedIdentity)
@@ -128,6 +132,54 @@ provision() {
     log "Container Apps environment $ENVIRONMENT (takes a few minutes)"
     azrun containerapp env create -g $RG -n $ENVIRONMENT -l "$LOCATION" --logs-destination none --tags $TAG
   fi
+}
+
+# The part of `up` that GitHub Actions may do (deploy.yml): no new resources.
+release() {
+  require_group
+  app_exists api || die "nothing is deployed yet: run '$0 up' first"
+  [ "$(db_state)" = Ready ] || die "the database is $(db_state): run '$0 start' first"
+  DB_PASSWORD=
+  ACR_SERVER=$(azq acr show -g $RG -n "$ACR" --query loginServer)
+  IDENTITY_ID=$(azq identity show -g $RG -n $IDENTITY --query id)
+  build_push
+  deploy_apps
+  wait_healthy
+  status
+}
+
+# grant PRINCIPAL ROLE SCOPE
+grant() {
+  if [ -z "$(azq role assignment list --scope "$3" --query "[?principalId=='$1' && roleDefinitionName=='$2'].id")" ]; then
+    log "Role $2"
+    azrun role assignment create --assignee-object-id "$1"       --assignee-principal-type ServicePrincipal --role "$2" --scope "$3"
+  fi
+}
+
+# OIDC: a workflow on the branch main of $GITHUB_REPO may log in as $GITHUB_IDENTITY,
+# which can only push images and change the apps. No password is stored anywhere.
+github() {
+  require_group
+  command -v gh >/dev/null || die "the GitHub CLI (gh) is not installed"
+  if [ -z "$(azq identity list -g $RG --query "[?name=='$GITHUB_IDENTITY'].name")" ]; then
+    log "Managed identity $GITHUB_IDENTITY"
+    azrun identity create -g $RG -n $GITHUB_IDENTITY -l "$LOCATION" --tags $TAG
+  fi
+  local subject principal rg_id
+  # The prefix differs by repository (repo:owner/name or the one with numeric ids).
+  subject=$(gh api "repos/$GITHUB_REPO/actions/oidc/customization/sub" --jq ".sub_claim_prefix // \"repo:$GITHUB_REPO\"")
+  azrun identity federated-credential create -g $RG --identity-name $GITHUB_IDENTITY -n github-main     --issuer https://token.actions.githubusercontent.com     --subject "$subject:ref:refs/heads/main" --audiences api://AzureADTokenExchange
+
+  principal=$(azq identity show -g $RG -n $GITHUB_IDENTITY --query principalId)
+  rg_id=$(azq group show -n $RG --query id)
+  grant "$principal" Reader "$rg_id"
+  grant "$principal" "Container Apps Contributor" "$rg_id"
+  grant "$principal" AcrPush "$(azq acr show -g $RG -n "$ACR" --query id)"
+
+  log "GitHub secrets"
+  azq identity show -g $RG -n $GITHUB_IDENTITY --query clientId | gh secret set AZURE_CLIENT_ID -R $GITHUB_REPO
+  azq account show --query tenantId | gh secret set AZURE_TENANT_ID -R $GITHUB_REPO
+  azq account show --query id | gh secret set AZURE_SUBSCRIPTION_ID -R $GITHUB_REPO
 }
 
 build_push() {
@@ -254,6 +306,8 @@ up)
   wait_healthy
   status
   ;;
+release) release ;;
+github) github ;;
 status) status ;;
 stop)
   require_group
@@ -278,7 +332,7 @@ destroy)
   echo "Deletion started."
   ;;
 *)
-  sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 1
   ;;
 esac
