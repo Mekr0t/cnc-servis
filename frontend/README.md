@@ -11,6 +11,8 @@ Open <http://localhost:5173>. Vite's default development mode uses sample data a
 
 Run `npm run gen:api` with FastAPI running to regenerate TypeScript types from `/openapi.json`. With the backend OpenAPI snapshot in the checkout, `npm run gen:api:snapshot` regenerates the same types without starting FastAPI.
 
+The secured UI uses the contract proposed in ENG-11. Regenerate its type file with `npm exec -- openapi-typescript ../docs/openapi-secured.json -o src/api/secured-schema.d.ts`. After the secured FastAPI endpoints are available, generate from the reviewed live `/openapi.json` and reconcile any naming or schema differences before release. Run sign-in and role checks in live mode through the web entry point. The default sample mode opens the demo without credentials.
+
 ```sh
 npm run typecheck
 npm run lint

@@ -4,6 +4,7 @@ import {
 import { createBrowserRouter } from 'react-router-dom';
 import { FleetOverview } from './components/fleet-overview';
 import { AppLayout, Screen } from './components/screens';
+import { RequireAdmin, SessionBoundary, SessionLayout } from './components/session-layout';
 
 const lazyDestinations = [
   { path: '/recommendations', title: 'Recommendations', icon: ClipboardList,
@@ -22,11 +23,19 @@ const destinations = [
 
 const sections = [{ path: '/', title: 'Fleet overview', icon: LayoutGrid }, ...lazyDestinations, ...destinations];
 
-export const router = createBrowserRouter([
+const operationalRoutes = [
   {
-    element: <AppLayout sections={sections} />,
+    element: <SessionLayout sections={sections} />,
     children: [
       { index: true, element: <FleetOverview /> },
+      {
+        element: <RequireAdmin />,
+        children: [{
+          path: '/accounts',
+          lazy: async () => ({ Component: (await import('./components/accounts-page')).AccountsPage }),
+          hydrateFallbackElement: <p role="status">Loading accounts…</p>,
+        }],
+      },
       ...lazyDestinations.map(({ path, title, lazy }) => ({
         path, lazy, hydrateFallbackElement: <p className="empty" role="status">Loading {title.toLowerCase()}…</p>,
       })),
@@ -45,4 +54,19 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter([{
+  element: <SessionBoundary />,
+  children: [
+    {
+      element: <AppLayout sections={[]} />,
+      children: [{
+        path: '/login',
+        lazy: async () => ({ Component: (await import('./components/login-page')).LoginPage }),
+        hydrateFallbackElement: <p role="status">Loading sign-in…</p>,
+      }],
+    },
+    ...operationalRoutes,
+  ],
+}]);

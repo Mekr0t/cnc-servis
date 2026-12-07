@@ -1,12 +1,13 @@
 import { ArrowLeft, Factory } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { supportsViewTransitions } from '@/lib/navigation';
 
-type Section = { path: string; title: string; icon: LucideIcon; lazy?: () => Promise<unknown> };
+export type Section = { path: string; title: string; icon: LucideIcon; lazy?: () => Promise<unknown> };
 
-export function AppLayout({ sections }: { sections: Section[] }) {
+export function AppLayout({ sections, account }: { sections: Section[]; account?: ReactNode }) {
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -29,6 +30,7 @@ export function AppLayout({ sections }: { sections: Section[] }) {
             ))}
           </ul>
         </nav>
+        {account}
       </aside>
       <main id="main-content" className="app-content" tabIndex={-1}>
         <Outlet />
