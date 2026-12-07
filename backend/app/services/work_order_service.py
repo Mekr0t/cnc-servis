@@ -46,6 +46,7 @@ KIND_BY_ACTION_TYPE = {
     ActionType.planning: WorkOrderKind.parameter_change,
     ActionType.monitoring: WorkOrderKind.inspection,
 }
+NOT_STARTED = (WorkOrderStatus.new, WorkOrderStatus.planned)
 CLOSED = (WorkOrderStatus.done, WorkOrderStatus.cancelled)
 TOOL_REPLACE = "TOOL_REPLACE"
 
@@ -54,17 +55,15 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _get(db: Session, model: type, key: object, label: str) -> object:
-    row = db.get(model, key)
+def _get[T](
+    db: Session, model: type[T], key: object, label: str, *, lock: bool = False
+) -> T:
+    """The row or 404. ``lock`` holds it until the commit (SELECT FOR UPDATE):
+    a concurrent request waits and then sees the changed status."""
+    row = db.get(model, key, with_for_update=lock or None)
     if row is None:
         raise NotFoundError(f"{label} {key} not found")
     return row
-
-
-def _work_order(db: Session, work_order_id: int) -> WorkOrder:
-    wo = _get(db, WorkOrder, work_order_id, "Work order")
-    assert isinstance(wo, WorkOrder)
-    return wo
 
 
 def _check_technician(db: Session, technician_id: int | None) -> None:
@@ -122,8 +121,7 @@ def list_recommendations(
 
 
 def _proposed(db: Session, recommendation_id: int) -> Recommendation:
-    reco = _get(db, Recommendation, recommendation_id, "Recommendation")
-    assert isinstance(reco, Recommendation)
+    reco = _get(db, Recommendation, recommendation_id, "Recommendation", lock=True)
     if reco.status != RecommendationStatus.proposed:
         raise ConflictError(
             f"Recommendation {recommendation_id} is {reco.status}, not proposed"
@@ -202,7 +200,6 @@ def list_work_orders(
 def create(db: Session, body: CreateWorkOrder) -> WorkOrderOut:
     """A manual work order (without a recommendation)."""
     machine = _get(db, Machine, body.machine_id, "Machine")
-    assert isinstance(machine, Machine)
     _get(db, ActionCatalog, body.action_code, "Action")
     _check_technician(db, body.technician_id)
     wo = WorkOrder(
@@ -217,7 +214,7 @@ def create(db: Session, body: CreateWorkOrder) -> WorkOrderOut:
 
 
 def _open(db: Session, work_order_id: int) -> WorkOrder:
-    wo = _work_order(db, work_order_id)
+    wo = _get(db, WorkOrder, work_order_id, "Work order", lock=True)
     if wo.status in CLOSED:
         raise ConflictError(f"Work order {work_order_id} is already {wo.status}")
     return wo
@@ -226,24 +223,31 @@ def _open(db: Session, work_order_id: int) -> WorkOrder:
 def update(db: Session, work_order_id: int, body: UpdateWorkOrder) -> WorkOrderOut:
     """Status, technician or date; null clears the technician or the date.
 
+    Without a status in the body, a work order that has not started is `planned`
+    when it has a technician or a date and `new` otherwise, as on creation.
     Cancelling a work order of a recommendation rejects the recommendation, so
     the engine may propose the action again.
     """
     wo = _open(db, work_order_id)
     changes = body.model_dump(exclude_unset=True)
-    if changes.get("status") is None:
-        changes.pop("status", None)
     if "technician_id" in changes:
         _check_technician(db, changes["technician_id"])
     for field, value in changes.items():
         setattr(wo, field, value)
+    if "status" not in changes and wo.status in NOT_STARTED:
+        wo.status = _initial_status(wo.technician_id, wo.planned_for)
     now = _now()
     if wo.status == WorkOrderStatus.in_progress and wo.started_at is None:
         wo.started_at = now
-    if wo.status == WorkOrderStatus.cancelled and wo.recommendation is not None:
-        wo.recommendation.status = RecommendationStatus.rejected
-        wo.recommendation.decided_at = now
-        wo.recommendation.decision_note = "work order cancelled"
+    reco = wo.recommendation
+    if (
+        wo.status == WorkOrderStatus.cancelled
+        and reco is not None
+        and reco.status == RecommendationStatus.accepted
+    ):
+        reco.status = RecommendationStatus.rejected
+        reco.decided_at = now
+        reco.decision_note = "work order cancelled"
     db.flush()
     recommendation_service.refresh_machine_status(db, wo.machine)
     db.commit()
@@ -252,8 +256,9 @@ def update(db: Session, work_order_id: int, body: UpdateWorkOrder) -> WorkOrderO
 
 def complete(db: Session, work_order_id: int, body: CompleteWorkOrder) -> WorkOrderOut:
     """Work order `done`; its recommendation `done`; the machine is back to
-    normal (scenario `normal`, the other proposed recommendations expire, and
-    a simulated failure is cleared once no corrective work order is open);
+    normal (scenario `normal`, its proposed recommendations expire unless they
+    are more urgent than this work order, and a simulated failure is cleared
+    once no corrective work order is open);
     TOOL_REPLACE increments ``tool_change_seq`` so the simulator resets the
     tool wear."""
     wo = _open(db, work_order_id)
@@ -275,7 +280,7 @@ def complete(db: Session, work_order_id: int, body: CompleteWorkOrder) -> WorkOr
         machine.tool_change_seq += 1
     if machine.status == MachineStatus.offline and not _open_corrective(db, machine.id):
         machine.status = MachineStatus.ok
-    for reco in _other_proposed(db, machine.id, wo.recommendation_id):
+    for reco in _expiring(db, wo):
         reco.status = RecommendationStatus.expired
     db.flush()
     recommendation_service.refresh_machine_status(db, machine)
@@ -296,16 +301,18 @@ def _open_corrective(db: Session, machine_id: int) -> bool:
     )
 
 
-def _other_proposed(
-    db: Session, machine_id: int, exclude_id: int | None
-) -> Sequence[Recommendation]:
-    query = select(Recommendation).where(
-        Recommendation.machine_id == machine_id,
-        Recommendation.status == RecommendationStatus.proposed,
-    )
-    if exclude_id is not None:
-        query = query.where(Recommendation.id != exclude_id)
-    return db.scalars(query).all()
+def _expiring(db: Session, wo: WorkOrder) -> Sequence[Recommendation]:
+    """The machine's proposed recommendations that are no more urgent than the
+    completed work order; a P3 inspection does not settle an open P1."""
+    return db.scalars(
+        select(Recommendation)
+        .where(
+            Recommendation.machine_id == wo.machine_id,
+            Recommendation.status == RecommendationStatus.proposed,
+            Recommendation.priority >= wo.priority,  # P1 < P2 < P3 < P4
+        )
+        .with_for_update()
+    ).all()
 
 
 # --- simulated failures (SPEC §6, could) ---
@@ -320,8 +327,7 @@ def record_failure(db: Session, machine_id: int, mode: str) -> MachineEvent:
 
     A machine that is already offline gets no second work order (409).
     """
-    machine = _get(db, Machine, machine_id, "Machine")
-    assert isinstance(machine, Machine)
+    machine = _get(db, Machine, machine_id, "Machine", lock=True)
     if machine.status == MachineStatus.offline:
         raise ConflictError(f"Machine {machine_id} is already offline")
     now = _now()
