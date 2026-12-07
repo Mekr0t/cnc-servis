@@ -313,9 +313,9 @@ flowchart LR
         acr[("Container Registry")]
         pg[("PostgreSQL Flexible Server<br/>TLS required")]
     end
-    gh["GitHub Actions<br/>(OIDC)"]
-    web -- "/api/* (internal FQDN)" --> api
-    sim -- "REST (internal FQDN)" --> api
+    gh["deploy.sh"]
+    web -- "/api/* (HTTPS)" --> api
+    sim -- "REST (HTTPS)" --> api
     api -- "DATABASE_URL (secret)" --> pg
     gh -- "build + push" --> acr
     acr -- "images" --> env
@@ -330,7 +330,9 @@ Container Apps was chosen over App Service and AKS:
 
 To save credit, the database server and the simulator are stopped when no demonstration is running, and the resource group is deleted after grading.
 
-> *Status at the time of writing:* the Azure resources are being provisioned (task ARCH-12). This section describes the design from ADR 0004. The public URL and the results of the hosted smoke test will be added once the deployment is verified.
+The resources are created and the application is deployed by one repeatable script, `infra/azure/deploy.sh`. It also builds and pushes the images; a GitHub Actions workflow for this step is planned (task ARCH-13). The student subscription allows only five European regions. The applications run in Germany West Central and the database in Denmark East, because no allowed region could provide both Container Apps and the small database server.
+
+The system was first deployed on 7 December 2026. The end-to-end test described in Section 5.8 passed against the public HTTPS address in 60 seconds, with the real model and the running simulator.
 
 ## 5.8 Verification
 
@@ -338,7 +340,7 @@ The integration is verified automatically at three levels, all in the continuous
 
 | Level | What it checks | Scope |
 |---|---|---|
-| Backend tests (`backend` job) | Services and API against a real PostgreSQL: ingest, deduplication, escalation and expiry, the whole loop from ingest to completion, simulated failures, the simulator against a mock API, the contract snapshot, model loading | 208 tests, ruff lint and format |
+| Backend tests (`backend` job) | Services and API against a real PostgreSQL: ingest, deduplication, escalation and expiry, the whole loop from ingest to completion, simulated failures, the simulator against a mock API, the contract snapshot, model loading | 241 tests, ruff lint and format |
 | ML tests (`ml` job) | Cleaning, training, threshold selection and export | 55 tests, ruff |
 | End-to-end (`e2e` job) | A clean checkout, `docker compose up --build`, then `scripts/smoke_test.py`: the demonstration scenario through the REST API with the real model and the running simulator | 1 scenario, 10 checked steps |
 
