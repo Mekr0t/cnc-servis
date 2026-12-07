@@ -171,6 +171,20 @@ The trainer container exports the winner as an artifact in `ml/artifacts/current
 
 For every incoming sensor reading the API computes the failure probability, compares it with the deployed threshold and computes the four mode probabilities; the prescriptive engine then turns them into recommended actions (Chapter [4](04-prescriptive.md)). Chapter [7](07-added-value.md) adds SHAP explanations of the individual predictions, the simulator and the what-if analysis.
 
+**Remaining tool life (optional model).** Besides the failure models, `ml/src/train_rul.py` fits a regression of the remaining tool life in minutes of tool use. The tool wear column rises and drops back when a tool is replaced, so the rows, taken in the original order, fall into 120 tool segments (a row with lower wear than the previous row starts a new one). The target is the wear at the end of the row's segment minus the current wear. The last segment is censored, because the dataset ends while that tool is still in use, so its 11 rows are excluded (119 segments, 9,989 rows remain). The data are split by segment (95 segments for training, 24 for the hold-out test, then 5-fold group cross-validation on the training segments) so that rows of one tool never appear on both sides. The features are the same nine as in the binary model; the failure flags and the segment id are not used. Table 3.7 gives the mean absolute error (MAE, minutes); `ml/reports/metrics.json` (key `rul`) holds the RMSE and the parameters.
+
+| Model | CV MAE (mean ± std) | Test MAE |
+|---|---|---|
+| Median of the target (dummy) | 55.11 ± 0.27 | 54.51 |
+| Rule `max(0, 200 − wear)` | 15.60 ± 0.75 | 14.03 |
+| Typical replacement `max(0, median end wear − wear)` | 8.29 ± 0.88 | 6.74 |
+| Random Forest | 8.64 ± 0.66 | 7.17 |
+| XGBoost | 8.77 ± 0.63 | 7.27 |
+
+*Table 3.7. Remaining tool life: cross-validated and hold-out MAE in minutes.*
+
+Random Forest has the lowest cross-validated MAE and is exported as `model_rul.joblib`; the API reports its estimate as `derived.tool_life_remaining_pred_min` and the machine detail shows it next to the rule-based value. It is clearly better than the 200-minute rule (8.6 against 15.6 minutes in cross-validation) but not better than the simple baseline that subtracts the wear from the typical wear at replacement (8.3 minutes, 6.7 on the test segments). The tools in this dataset are replaced at a similar wear (median 215 minutes), so the other readings add almost nothing to the wear itself. The learned estimate is therefore informational; the prescriptive engine keeps the tool-life rule.
+
 ## 3.10 Limitations
 
 - **Synthetic data.** The dataset was generated, and HDF, PWF and OSF follow deterministic rules on the readings. The high scores (PR-AUC above 0.98 for these modes) show that the model learned the rules, not that it will reach the same level on real machines, where failures depend on noisy, partly unobserved causes. The comparison of raw and derived features, cross-validation and a held-out test set protect against overfitting inside the data, but not against the gap between synthetic and real data. We state this openly instead of presenting the scores as expected field performance.
