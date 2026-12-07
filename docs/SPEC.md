@@ -581,7 +581,7 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 
 **Secrets:** the DB password / `DATABASE_URL` and `GROQ_API_KEY` (AI assistant, §8.2) live only as Container Apps secrets (the latter exposed to the `api` app as the env var `GROQ_API_KEY` via `secretref:`), never in the repository. Without it the app works, only the assistant answers 503.
 
-**CD:** the GitHub Actions workflow `.github/workflows/deploy.yml` (manual `workflow_dispatch`, later also on push to `main`): build → push to ACR → `az containerapp update`. Authentication uses an OIDC federated credential, so there is no long-lived secret in GitHub.
+**CD:** the GitHub Actions workflow `.github/workflows/deploy.yml` (after a push to `main` that passed CI, or manual `workflow_dispatch`) runs `deploy.sh release`: build → push to ACR → `az containerapp update` → health check; a manual run also runs the demo scenario. It never starts a stopped deployment. Authentication uses an OIDC federated credential, so there is no long-lived secret in GitHub.
 
 **Provisioning:** the idempotent az CLI script `infra/azure/deploy.sh` + `infra/azure/README.md` (resource group `rg-cnc-servis`, apps in Germany West Central, database in Denmark East: the regions the student subscription allows that offer them).
 
