@@ -633,6 +633,33 @@
           }
         }
       }
+    },
+    "/api/v1/predict": {
+      "post": {
+        "operationId": "predict_what_if",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stateless prediction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfPrediction"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1138,6 +1165,213 @@
           }
         },
         "required": []
+      },
+      "WhatIfInput": {
+        "type": "object",
+        "properties": {
+          "machine_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "quality_variant": {
+            "type": "string",
+            "enum": [
+              "L",
+              "M",
+              "H"
+            ]
+          },
+          "air_temp_k": {
+            "type": "number"
+          },
+          "process_temp_k": {
+            "type": "number"
+          },
+          "rotational_speed_rpm": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "torque_nm": {
+            "type": "number"
+          },
+          "tool_wear_min": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "quality_variant",
+          "air_temp_k",
+          "process_temp_k",
+          "rotational_speed_rpm",
+          "torque_nm",
+          "tool_wear_min"
+        ]
+      },
+      "WhatIfRecommendation": {
+        "type": "object",
+        "properties": {
+          "action_code": {
+            "type": "string"
+          },
+          "is_primary": {
+            "type": "boolean"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4"
+            ]
+          },
+          "risk_eur": {
+            "type": "number"
+          },
+          "action_cost_eur": {
+            "type": "number"
+          },
+          "net_benefit_eur": {
+            "type": "number"
+          },
+          "deadline_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rationale": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_code",
+          "is_primary",
+          "priority",
+          "risk_eur",
+          "action_cost_eur",
+          "net_benefit_eur",
+          "deadline_at",
+          "rationale"
+        ]
+      },
+      "WhatIfPrediction": {
+        "type": "object",
+        "properties": {
+          "model_version": {
+            "type": "string"
+          },
+          "failure_probability": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "is_failure_predicted": {
+            "type": "boolean"
+          },
+          "mode_probabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "derived": {
+            "type": "object",
+            "properties": {
+              "delta_t_k": {
+                "type": "number"
+              },
+              "power_w": {
+                "type": "number"
+              },
+              "strain_min_nm": {
+                "type": "number"
+              },
+              "tool_life_remaining_min": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "delta_t_k",
+              "power_w",
+              "strain_min_nm",
+              "tool_life_remaining_min"
+            ]
+          },
+          "top_factors": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "feature": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "contribution": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "feature",
+                    "value",
+                    "contribution"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "P1",
+                  "P2",
+                  "P3",
+                  "P4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WhatIfRecommendation"
+            }
+          }
+        },
+        "required": [
+          "model_version",
+          "failure_probability",
+          "threshold",
+          "is_failure_predicted",
+          "mode_probabilities",
+          "derived",
+          "recommendations"
+        ]
       }
     }
   }

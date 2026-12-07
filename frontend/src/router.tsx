@@ -5,27 +5,28 @@ import { createBrowserRouter } from 'react-router-dom';
 import { FleetOverview } from './components/fleet-overview';
 import { AppLayout, Screen } from './components/screens';
 
-const dispatchDestinations = [
+const lazyDestinations = [
   { path: '/recommendations', title: 'Recommendations', icon: ClipboardList,
     lazy: async () => ({ Component: (await import('./components/recommendations-page')).RecommendationsPage }) },
   { path: '/work-orders', title: 'Work orders', icon: Wrench,
     lazy: async () => ({ Component: (await import('./components/work-orders-page')).WorkOrdersPage }) },
+  { path: '/what-if', title: 'What-if simulator', icon: SlidersHorizontal,
+    lazy: async () => ({ Component: (await import('./components/what-if-page')).WhatIfPage }) },
 ];
 
 const destinations = [
-  { path: '/what-if', title: 'What-if simulator', icon: SlidersHorizontal, description: 'Prediction inputs and results will appear here.' },
   { path: '/models', title: 'Models & data', icon: BarChart3, description: 'Dataset charts and model comparisons will appear here.' },
   { path: '/actions', title: 'Action catalog', icon: BookOpen, description: 'Available maintenance actions will appear here.' },
 ];
 
-const sections = [{ path: '/', title: 'Fleet overview', icon: LayoutGrid }, ...dispatchDestinations, ...destinations];
+const sections = [{ path: '/', title: 'Fleet overview', icon: LayoutGrid }, ...lazyDestinations, ...destinations];
 
 export const router = createBrowserRouter([
   {
     element: <AppLayout sections={sections} />,
     children: [
       { index: true, element: <FleetOverview /> },
-      ...dispatchDestinations.map(({ path, title, lazy }) => ({
+      ...lazyDestinations.map(({ path, title, lazy }) => ({
         path, lazy, hydrateFallbackElement: <p className="empty" role="status">Loading {title.toLowerCase()}…</p>,
       })),
       ...destinations.map(({ path, title, description }) => ({
