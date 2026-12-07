@@ -455,7 +455,7 @@ Five action types (the assignment requires at least 3):
 | `MIN_NET_BENEFIT_EUR` | 50 (a smaller benefit is not recommended) |
 | `TOOL_LIFE_LIMIT_MIN` | 200 (lower bound of the TWF window) |
 | `MAX_RECOMMENDATIONS` | 3 |
-| `EXPIRE_AFTER_MISSES` | 3 (after how many predictions without a need a proposed recommendation is withdrawn) |
+| `EXPIRE_AFTER_MISSES` | 36 (after how many predictions without a need a proposed recommendation is withdrawn; at the simulator's 5 s tick that is about 3 minutes, so a proposal survives short dips of the probability; with the Azure tick of 15 s it is about 9 minutes) |
 
 ### 5.4 Algorithm
 
@@ -498,7 +498,7 @@ def recommend(pred, reading, machine, catalog, cfg) -> list[Recommendation]:
 
 The rationale (`rationale.py`) builds a sentence from a template: probability and threshold → most likely mode and the values that cause it (from `derived`) → expected loss → action, cost, downtime, net benefit → priority and deadline. For the tool-life rule: "The tool has run for 185 min, 15 min remain until the 200 min limit…".
 
-**Persistence (in the service layer, not in the engine):** for each (machine, action) pair there is at most 1 open recommendation. If the action is recommended again, the record is updated (a higher priority escalates, a lower one does not change it) and `miss_count = 0`. If it is not recommended, `miss_count += 1`; after `EXPIRE_AFTER_MISSES` a `proposed` recommendation moves to `expired`. An accepted (`accepted`) one is never changed automatically.
+**Persistence (in the service layer, not in the engine):** for each (machine, action) pair there is at most 1 open recommendation. If the action is recommended again, `miss_count = 0` and the record is updated: when the new priority is the same or higher (a higher one escalates), priority, deadline and all evidence (`prediction_id`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `rationale`, `factors`) are replaced; when the new priority is strictly lower, the stored priority, deadline and evidence are all kept (so the text never contradicts the priority) and only `miss_count` is reset. If it is not recommended, `miss_count += 1`; after `EXPIRE_AFTER_MISSES` a `proposed` recommendation moves to `expired`. An accepted (`accepted`) one is never changed automatically. **Primary invariant:** after a round with a non-empty engine output, exactly one `proposed` recommendation of the machine has `is_primary = true`: the highest-ranked engine recommendation (engine order) that is stored as `proposed` in this round (actions whose open row is `accepted` are skipped); all other proposed rows of the machine get `is_primary = false`. With an empty engine output (P4) the flags stay as they are and the rows only count misses.
 
 **Interface (ARCH-06):** `engine.recommend(pred, reading, machine, catalog, now, cfg) -> EngineResult(priority, recommendations)` with the input and output types in `engine.py`; `recommendation_service.persist` stores the result as described above, then the machine status is recomputed (§2). The engine implements all six steps (DOM-04); the tool-life rule recommends the catalog action `tool_life_action` (`TOOL_REPLACE`) when ≤ 30 min of tool life remain and it did not qualify by net benefit, even with a net benefit below `MIN_NET_BENEFIT_EUR` (ADR 0003).
 
