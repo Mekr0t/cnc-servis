@@ -548,7 +548,7 @@ Local development stays on Docker Compose; the hosted deployment runs on Azure. 
 
 **CD:** the GitHub Actions workflow `.github/workflows/deploy.yml` (manual `workflow_dispatch`, later also on push to `main`): build → push to ACR → `az containerapp update`. Authentication uses an OIDC federated credential, so there is no long-lived secret in GitHub.
 
-**Provisioning:** the idempotent az CLI script `infra/azure/deploy.sh` + `infra/azure/README.md` (resource group `rg-cnc-servis`, region West Europe or whichever the subscription allows).
+**Provisioning:** the idempotent az CLI script `infra/azure/deploy.sh` + `infra/azure/README.md` (resource group `rg-cnc-servis`, region Germany West Central: the student subscription does not allow West Europe).
 
 **Cost and cleanup:** the subscription is Azure for Students credit. Rough monthly cost: PostgreSQL B1ms ≈ $13–15, ACR Basic ≈ $5, Container Apps mostly within the monthly free grant. Stop the PostgreSQL server and the simulator when not demoing, and delete the resource group after grading.
 

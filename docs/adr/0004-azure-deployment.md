@@ -20,7 +20,7 @@ The system must later run deployed on Azure, not only locally. Local development
 - **Azure Container Registry** (Basic) for the images.
 - **Secrets** (DB password / `DATABASE_URL`) exist only as Container Apps secrets, never in the repo.
 - **CD:** GitHub Actions workflow `.github/workflows/deploy.yml` (manual `workflow_dispatch`, later also on push to `main`): build → push to ACR → `az containerapp update`. Authentication via an OIDC federated credential (no long-lived secret).
-- **Provisioning:** an idempotent az CLI script `infra/azure/deploy.sh` + `infra/azure/README.md` (resource group `rg-cnc-servis`, region West Europe or whatever the subscription allows).
+- **Provisioning:** an idempotent az CLI script `infra/azure/deploy.sh` + `infra/azure/README.md` (resource group `rg-cnc-servis`, region Germany West Central: a policy of the student subscription does not allow West Europe).
 - **Subscription and cost:** Azure for Students credit. Rough cost: PostgreSQL B1ms ≈ $13–15/month, ACR Basic ≈ $5/month, Container Apps mostly within the monthly free grant. The resource group is deleted after grading.
 - **New env vars** (documented in SPEC §8 and `.env.example`): `API_UPSTREAM` (web, default `http://api:8000`). `DATABASE_URL` may be set directly (overrides the composition from `POSTGRES_*`), which is needed on Azure.
 
