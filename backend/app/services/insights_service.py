@@ -1,4 +1,5 @@
-"""GET /models and GET /analytics/dataset: the training reports of ml/reports.
+"""Read-only insights: the training reports (GET /models, /analytics/dataset) and
+the fleet KPIs (GET /analytics/fleet).
 
 ``metrics.json`` (AI-04..AI-07) and ``eda.json`` (AI-02) are produced by the
 training scripts and baked into the api image (``REPORTS_DIR``).
@@ -10,13 +11,22 @@ import json
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
-from app.models import MlModel, ModelTask
-from app.schemas.analytics import DatasetAnalysis
+from app.models import Machine, MlModel, ModelTask, Recommendation
+from app.schemas.analytics import (
+    DatasetAnalysis,
+    FleetKpis,
+    PriorityCounts,
+    StatusCounts,
+)
+from app.schemas.common import MachineStatus, Priority
 from app.schemas.ml_models import ActiveModel, ModelsReport
+from app.schemas.recommendations import RecommendationStatus
 from app.services.errors import UnavailableError
+from app.services.recommendation_service import OPEN
 
 METRICS_FILE = "metrics.json"
 EDA_FILE = "eda.json"
@@ -66,3 +76,42 @@ def models_report(db: Session, reports_dir: Path) -> ModelsReport:
 
 def dataset_analysis(reports_dir: Path) -> DatasetAnalysis:
     return DatasetAnalysis.model_validate(_read(reports_dir, EDA_FILE))
+
+
+def fleet_kpis(db: Session) -> FleetKpis:
+    """KPIs of the fleet overview (SPEC §3)."""
+    by_status = dict(
+        db.execute(select(Machine.status, func.count()).group_by(Machine.status)).all()
+    )
+    by_priority = dict(
+        db.execute(
+            select(Recommendation.priority, func.count())
+            .where(Recommendation.status.in_(OPEN))
+            .group_by(Recommendation.priority)
+        ).all()
+    )
+    # Per machine the risk of its most recent open primary recommendation:
+    # alternatives repeat the same risk_eur, so only the primary one counts.
+    latest_risk = db.scalars(
+        select(Recommendation.risk_eur)
+        .where(Recommendation.status.in_(OPEN), Recommendation.is_primary)
+        .ext(distinct_on(Recommendation.machine_id))
+        .order_by(Recommendation.machine_id, Recommendation.updated_at.desc())
+    ).all()
+    # A completed action with a negative net benefit (it cost more than the
+    # risk it removed) avoided nothing; it does not reduce the avoided loss.
+    avoided = db.scalar(
+        select(
+            func.coalesce(func.sum(func.greatest(Recommendation.net_benefit_eur, 0)), 0)
+        ).where(Recommendation.status == RecommendationStatus.done)
+    )
+    return FleetKpis(
+        machine_counts_by_status=StatusCounts(
+            **{s.value: by_status.get(s, 0) for s in MachineStatus}
+        ),
+        open_recommendations_by_priority=PriorityCounts(
+            **{p.value: by_priority.get(p, 0) for p in Priority}
+        ),
+        expected_loss_eur=round(sum(latest_risk), 2),
+        avoided_loss_eur=round(float(avoided or 0), 2),
+    )

@@ -1,7 +1,8 @@
 """The trained model behind the API (ARCH-06). Skipped without artifacts.
 
-CI has no artifacts (they are git-ignored); run locally after training:
-``docker compose --profile train run --rm trainer``.
+The bundle in ``ml/artifacts/current`` is committed (AI-07), so these tests run
+in CI too. They skip only in a checkout without it, e.g. after deleting it to
+retrain: ``docker compose --profile train run --rm trainer``.
 """
 
 from __future__ import annotations

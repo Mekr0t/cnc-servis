@@ -162,6 +162,102 @@
         "title": "ActiveModel",
         "type": "object"
       },
+      "ChatMessage": {
+        "properties": {
+          "content": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessage",
+        "type": "object"
+      },
+      "ChatRequest": {
+        "properties": {
+          "machine_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "machine the user is looking at (extra context)",
+            "title": "Machine Id"
+          },
+          "messages": {
+            "description": "the conversation so far, oldest first; the last one is the user's question",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "ChatRequest",
+        "type": "object"
+      },
+      "ChatResponse": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "context_at": {
+            "description": "time of the data snapshot",
+            "format": "date-time",
+            "title": "Context At",
+            "type": "string"
+          },
+          "model": {
+            "description": "id of the LLM that answered",
+            "title": "Model",
+            "type": "string"
+          },
+          "sources": {
+            "description": "human-readable list of the data the answer could use",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "truncated": {
+            "default": false,
+            "description": "the model hit its token limit: the answer is cut",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "answer",
+          "sources",
+          "model",
+          "context_at"
+        ],
+        "title": "ChatResponse",
+        "type": "object"
+      },
       "ClassCount": {
         "properties": {
           "count": {
@@ -661,7 +757,7 @@
         "description": "GET /analytics/fleet.",
         "properties": {
           "avoided_loss_eur": {
-            "description": "sum of net_benefit_eur of completed recommendations",
+            "description": "sum of the positive net_benefit_eur of completed recommendations (a negative one avoided nothing)",
             "title": "Avoided Loss Eur",
             "type": "number"
           },
@@ -2816,6 +2912,7 @@
     },
     "/api/v1/analytics/fleet": {
       "get": {
+        "description": "Machine counts by status, open recommendations by priority, expected and\navoided loss.",
         "operationId": "fleet_kpis_api_v1_analytics_fleet_get",
         "responses": {
           "200": {
@@ -2827,8 +2924,40 @@
               }
             },
             "description": "Successful Response"
+          }
+        },
+        "summary": "Fleet Kpis",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/assistant/chat": {
+      "post": {
+        "description": "Answers a question about the live state of the system. Read-only: it cannot\nchange anything. One LLM call with a snapshot of the data; nothing is stored.",
+        "operationId": "chat_api_v1_assistant_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
           },
-          "501": {
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2836,12 +2965,52 @@
                 }
               }
             },
-            "description": "Contract only, implemented in a later task"
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The language model is rate limited"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The language model failed, timed out or answered nonsense"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The assistant is not configured (no GROQ_API_KEY)"
           }
         },
-        "summary": "Fleet Kpis",
+        "summary": "Chat",
         "tags": [
-          "analytics"
+          "assistant"
         ]
       }
     },
@@ -2921,16 +3090,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Machines",
@@ -2983,16 +3142,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Get Machine",
@@ -3001,7 +3150,7 @@
         ]
       },
       "patch": {
-        "description": "Change criticality, quality variant or simulator scenario (demo control).",
+        "description": "Change criticality, quality variant or simulator scenario (demo control).\nA new criticality also sets its hourly downtime cost (SPEC §5.3).",
         "operationId": "patch_machine_api_v1_machines__id__patch",
         "parameters": [
           {
@@ -3054,16 +3203,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Patch Machine",
@@ -3074,7 +3213,7 @@
     },
     "/api/v1/machines/{id}/events": {
       "post": {
-        "description": "Simulated failure (could): machine offline + corrective P1 work order.",
+        "description": "Simulated failure (could): machine offline + corrective P1 work order.\nCompleting the work order brings the machine back.",
         "operationId": "create_event_api_v1_machines__id__events_post",
         "parameters": [
           {
@@ -3118,6 +3257,16 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not allowed in the current status"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -3127,16 +3276,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Create Event",
@@ -3593,16 +3732,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Recommendations",
@@ -3676,16 +3805,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Accept Recommendation",
@@ -3759,16 +3878,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Reject Recommendation",
@@ -3805,6 +3914,7 @@
     },
     "/api/v1/work-orders": {
       "get": {
+        "description": "Newest first.",
         "operationId": "list_work_orders_api_v1_work_orders_get",
         "parameters": [
           {
@@ -3889,16 +3999,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "List Work Orders",
@@ -3949,16 +4049,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Create Work Order",
@@ -3969,7 +4059,7 @@
     },
     "/api/v1/work-orders/{id}": {
       "patch": {
-        "description": "Change status, technician or date. `done` only via .../complete.",
+        "description": "Change status, technician or date. `done` only via .../complete.\nCancelling the work order of a recommendation rejects the recommendation.",
         "operationId": "patch_work_order_api_v1_work_orders__id__patch",
         "parameters": [
           {
@@ -4032,16 +4122,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Patch Work Order",
@@ -4052,7 +4132,7 @@
     },
     "/api/v1/work-orders/{id}/complete": {
       "post": {
-        "description": "Work order `done`, recommendation `done`, machine back to `normal`;\nTOOL_REPLACE also increments the machine's tool_change_seq.",
+        "description": "Work order `done`, recommendation `done`, machine back to normal;\nTOOL_REPLACE also increments the machine's tool_change_seq.",
         "operationId": "complete_work_order_api_v1_work_orders__id__complete_post",
         "parameters": [
           {
@@ -4115,16 +4195,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Contract only, implemented in a later task"
           }
         },
         "summary": "Complete Work Order",

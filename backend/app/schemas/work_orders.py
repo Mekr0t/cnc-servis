@@ -77,6 +77,8 @@ class UpdateWorkOrder(BaseModel):
     def _not_empty(self) -> UpdateWorkOrder:
         if not self.model_fields_set:
             raise ValueError("at least one field must be given")
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("status cannot be null")
         return self
 
 

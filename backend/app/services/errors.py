@@ -26,3 +26,15 @@ class UnavailableError(ServiceError):
     """A dependency is missing, e.g. no model is loaded (503)."""
 
     status_code = 503
+
+
+class RateLimitError(ServiceError):
+    """The upstream service refused the request, too many of them (429)."""
+
+    status_code = 429
+
+
+class UpstreamError(ServiceError):
+    """The upstream service failed, timed out or answered nonsense (502)."""
+
+    status_code = 502
