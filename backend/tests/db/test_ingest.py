@@ -49,6 +49,16 @@ from app.services.recommendation_service import persist
 
 # --- ingest ---
 
+CONFIRM = DEFAULT_CONFIG.confirm_predictions
+SPIKE_MODES = {**CALM_MODES, "PWF": 0.99}
+WEAR_NEAR_LIMIT = 185  # 15 min of tool life left: P3 by the tool-life rule
+
+
+def _calm(client: TestClient, fakes: Fakes, machine: Machine, n: int, **v: Any) -> None:
+    fakes.set(0.01, CALM_MODES)
+    for _ in range(n):
+        ingest(client, machine.id, **{"tool_wear_min": 20, **v})
+
 
 def test_overheating_reading_creates_prediction_and_recommendation(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
@@ -113,13 +123,15 @@ def test_a_repeated_need_updates_the_open_recommendation(
 def test_a_higher_priority_escalates_a_lower_one_does_not(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
+    # Confirmed over 3 predictions: each level has to hold for 3 readings.
     fakes.set(0.6)
     ingest(client, machine.id)
     p2 = reco_of(db, machine)
     p2_deadline = p2.deadline_at
 
     fakes.set(0.85)
-    ingest(client, machine.id)
+    for _ in range(CONFIRM):
+        ingest(client, machine.id)
     p1 = reco_of(db, machine)
     assert p1.priority == "P1"
     assert p1.deadline_at < p2_deadline
@@ -147,6 +159,95 @@ def test_a_proposed_recommendation_expires_after_the_configured_misses(
     assert {r.status for r in recos(db, machine)} == {"expired"}
     db.refresh(machine)
     assert machine.status == "ok"
+
+
+# --- confirmation of the failure signal (ingest only) ---
+
+
+def test_an_isolated_spike_creates_no_recommendation(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    _calm(client, fakes, machine, CONFIRM)
+
+    fakes.set(0.99, SPIKE_MODES)
+    body = ingest(client, machine.id, tool_wear_min=20)
+    assert body["prediction"]["is_failure_predicted"] is True
+    assert body["recommendations"] == []
+
+    _calm(client, fakes, machine, 2)
+    assert recos(db, machine) == []
+    db.refresh(machine)
+    assert machine.status == "ok"
+
+
+def test_a_sustained_signal_recommends_on_the_last_confirming_reading(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    _calm(client, fakes, machine, CONFIRM - 1)
+
+    fakes.set(0.72)
+    for _ in range(CONFIRM - 1):
+        assert ingest(client, machine.id)["recommendations"] == []
+    body = ingest(client, machine.id)
+
+    assert [r["action_code"] for r in body["recommendations"]] == [
+        "SPEED_ADJUST",
+        "COOLING_SERVICE",
+    ]
+    assert body["recommendations"][0]["priority"] == "P2"
+
+
+def test_a_machine_without_history_acts_on_its_first_reading(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    body = ingest(client, machine.id)
+
+    assert body["recommendations"][0]["action_code"] == "SPEED_ADJUST"
+    assert body["recommendations"][0]["priority"] == "P2"
+
+
+def test_the_stored_prediction_keeps_the_raw_probability(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    _calm(client, fakes, machine, CONFIRM)
+    fakes.set(0.99, SPIKE_MODES)
+
+    body = ingest(client, machine.id, tool_wear_min=20)
+
+    pred = db.get(Prediction, body["prediction"]["id"])
+    assert pred is not None
+    assert pred.failure_probability == pytest.approx(0.99)
+    assert pred.mode_probabilities == pytest.approx(SPIKE_MODES)
+    assert pred.is_failure_predicted is True
+    assert body["prediction"]["failure_probability"] == pytest.approx(0.99)
+
+
+def test_the_tool_life_rule_does_not_wait_for_confirmation(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    _calm(client, fakes, machine, CONFIRM)
+
+    body = ingest(client, machine.id, tool_wear_min=WEAR_NEAR_LIMIT)
+
+    [reco] = body["recommendations"]
+    assert (reco["action_code"], reco["priority"]) == ("TOOL_REPLACE", "P3")
+
+
+def test_a_spike_does_not_escalate_a_tool_life_proposal(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    _calm(client, fakes, machine, CONFIRM, tool_wear_min=WEAR_NEAR_LIMIT)
+    p3 = reco_of(db, machine, "TOOL_REPLACE")
+    assert p3.priority == "P3"
+    deadline = p3.deadline_at
+
+    fakes.set(0.99, SPIKE_MODES)
+    body = ingest(client, machine.id, tool_wear_min=WEAR_NEAR_LIMIT)
+
+    assert [r["priority"] for r in body["recommendations"]] == ["P3"]
+    row = reco_of(db, machine, "TOOL_REPLACE")
+    assert (row.priority, row.deadline_at) == ("P3", deadline)
+    assert {r.priority for r in recos(db, machine)} == {"P3"}
 
 
 # --- persist: primary invariant and evidence (direct service calls) ---

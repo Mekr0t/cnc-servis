@@ -456,6 +456,7 @@ Five action types (the assignment requires at least 3):
 | `TOOL_LIFE_LIMIT_MIN` | 200 (lower bound of the TWF window) |
 | `MAX_RECOMMENDATIONS` | 3 |
 | `EXPIRE_AFTER_MISSES` | 36 (after how many predictions without a need a proposed recommendation is withdrawn; at the simulator's 5 s tick that is about 3 minutes, so a proposal survives short dips of the probability; with the Azure tick of 15 s it is about 9 minutes) |
+| `CONFIRM_PREDICTIONS` | 3 (the failure signal must hold in this many consecutive predictions of a machine before it drives a recommendation; at the simulator's 5 s tick that is 15 s; applied at ingest only) |
 
 ### 5.4 Algorithm
 
@@ -495,6 +496,8 @@ def recommend(pred, reading, machine, catalog, cfg) -> list[Recommendation]:
     # 6) Sort by net benefit, first = primary, deadline by priority, rationale
     return rank_and_explain(candidates, prio, ...)[: cfg.MAX_RECOMMENDATIONS]
 ```
+
+At ingest the engine gets the **confirmed** failure signal: `failure_probability` and each mode probability are the minimum over the machine's last `CONFIRM_PREDICTIONS` predictions (the current one included; a machine with fewer predictions uses what it has), so one isolated spike does not create or escalate a recommendation. The stored prediction keeps the raw model output, `threshold` and `derived` stay the current ones, and the tool-life rule uses the current reading; `POST /predict` (what-if) has no history and uses the raw values.
 
 The rationale (`rationale.py`) builds a sentence from a template: probability and threshold → most likely mode and the values that cause it (from `derived`) → expected loss → action, cost, downtime, net benefit → priority and deadline. For the tool-life rule: "The tool has run for 185 min, 15 min remain until the 200 min limit…".
 
