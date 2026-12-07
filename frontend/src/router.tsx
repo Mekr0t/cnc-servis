@@ -15,13 +15,11 @@ const lazyDestinations = [
     lazy: async () => ({ Component: (await import('./components/what-if-page')).WhatIfPage }) },
   { path: '/models', title: 'Models & data', icon: BarChart3,
     lazy: async () => ({ Component: (await import('./components/models-page')).ModelsPage }) },
+  { path: '/actions', title: 'Action catalog', icon: BookOpen,
+    lazy: async () => ({ Component: (await import('./components/actions-page')).ActionsPage }) },
 ];
 
-const destinations = [
-  { path: '/actions', title: 'Action catalog', icon: BookOpen, description: 'Available maintenance actions will appear here.' },
-];
-
-const sections = [{ path: '/', title: 'Fleet overview', icon: LayoutGrid }, ...lazyDestinations, ...destinations];
+const sections = [{ path: '/', title: 'Fleet overview', icon: LayoutGrid }, ...lazyDestinations];
 
 const operationalRoutes = [
   {
@@ -38,10 +36,6 @@ const operationalRoutes = [
       },
       ...lazyDestinations.map(({ path, title, lazy }) => ({
         path, lazy, hydrateFallbackElement: <p className="empty" role="status">Loading {title.toLowerCase()}…</p>,
-      })),
-      ...destinations.map(({ path, title, description }) => ({
-        path,
-        element: <Screen title={title} description={description} />,
       })),
       {
         path: '/machines/:id',

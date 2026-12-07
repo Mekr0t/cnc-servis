@@ -504,3 +504,11 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 700; line-height: 1.17
 .assistant-actions { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .assistant-actions button { gap: .4rem; }
 .assistant-count { font-size: .8rem; color: var(--color-muted-foreground); }
+
+.action-table { max-height: none; }
+.action-table td { font-variant-numeric: tabular-nums; }
+.action-table tr[data-inactive="true"] { opacity: .6; }
+.action-table th[scope="row"] { min-width: 15rem; max-width: 26rem; }
+.action-code { display: block; color: var(--color-muted-foreground); font-size: .8rem; font-weight: 500; }
+.action-description { display: block; font-weight: 400; font-size: .9rem; margin-top: .2rem; }
+.action-modes { list-style: none; padding: 0; margin: 0; }
