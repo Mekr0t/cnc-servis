@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { useMachine, useMachineLatestReading, useMachineRecommendations, useMachineScenario, useMachineTelemetry, useMachineWorkOrders } from '@/api/machine-detail';
 import { isScenario, scenarioLabels, type MachineDetail as Machine, type Prediction, type Scenario } from '@/api/machine-detail-contract';
+import { useSession } from '@/api/session';
 import { decimal, displayDate, probability, signedContribution } from '@/lib/formats';
 import { supportsViewTransitions } from '@/lib/navigation';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
@@ -12,6 +13,7 @@ import { highestPriority } from '@/twin/twin-state';
 import { LoadError } from './load-error';
 import { MachineStatus, Priority, RecommendationRole, RecommendationStatus, StatusBadge, WorkOrderStatus } from './status-badge';
 import { MachineTelemetry } from './machine-telemetry';
+import { ArchiveMachine, MachineRecordForm } from './machine-management';
 import { Button } from './ui/button';
 
 const views = {
@@ -223,6 +225,9 @@ function TwinView({ machine }: { machine: Machine }) {
 
 function MachineContent({ id }: { id: number }) {
   const machine = useMachine(id);
+  const isAdmin = useSession().data?.session?.account.role === 'admin';
+  const [recordAction, setRecordAction] = useState<'edit' | 'archive' | null>(null);
+  const [saved, setSaved] = useState(false);
   const [search] = useSearchParams();
   const view = search.get('view') ?? 'telemetry';
   const active = Object.hasOwn(views, view) ? view : 'telemetry';
@@ -235,16 +240,32 @@ function MachineContent({ id }: { id: number }) {
     if (machine.error instanceof ApiError && machine.error.status === 404) return <MachineNotFound />;
     return <LoadError message="Could not load this machine." busy={machine.isFetching} onRetry={() => void machine.refetch()} />;
   }
+  const archived = Boolean(machine.data.archived_at);
+  const canManage = isAdmin && !archived;
   return (
     <>
       <header className="screen-title machine-heading">
         <div>
           <h1>{machine.data.code}</h1>
-          <p className="record-meta">{machine.data.customer_name} <MachineStatus value={machine.data.status} /></p>
+          <p>{machine.data.name} · {machine.data.model}</p>
+          <p className="record-meta">{machine.data.customer_name} {archived
+            ? <StatusBadge tone="neutral">Archived</StatusBadge> : <MachineStatus value={machine.data.status} />}</p>
           {__MOCK_API__ && <p className="fleet-source">Sample data</p>}
         </div>
-        <ScenarioControl machine={machine.data} />
+        {!archived && <ScenarioControl machine={machine.data} />}
       </header>
+      {canManage && !recordAction && <div className="record-actions mt-4">
+        <Button type="button" onClick={() => { setSaved(false); setRecordAction('edit'); }}>Edit machine</Button>
+        <Button type="button" onClick={() => { setSaved(false); setRecordAction('archive'); }}>Archive machine</Button>
+      </div>}
+      {canManage && recordAction === 'edit' && <MachineRecordForm machine={machine.data} onSaved={() => {
+        setSaved(true);
+        setRecordAction(null);
+      }} onCancel={() => setRecordAction(null)} />}
+      {canManage && recordAction === 'archive' && <ArchiveMachine machine={machine.data}
+        onCancel={() => setRecordAction(null)} onArchived={() => setRecordAction(null)} />}
+      {saved && <p className="empty" role="status">Machine updated.</p>}
+      {archived && <p className="empty">Archived machines keep their history and no longer receive readings.</p>}
       {machine.isError && <LoadError message="Could not refresh this machine. Showing the last available status."
         busy={machine.isFetching} onRetry={() => void machine.refetch()} />}
       <nav className="machine-views" aria-label="Machine sections">
