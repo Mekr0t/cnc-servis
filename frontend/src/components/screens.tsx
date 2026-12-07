@@ -1,12 +1,23 @@
-import { ArrowLeft, Factory } from 'lucide-react';
+import { ArrowLeft, Bot, Factory } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useEffect } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useMatch } from 'react-router-dom';
+import { AssistantPanel } from './assistant-panel';
 import { supportsViewTransitions } from '@/lib/navigation';
 
 type Section = { path: string; title: string; icon: LucideIcon; lazy?: () => Promise<unknown> };
 
 export function AppLayout({ sections }: { sections: Section[] }) {
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeAssistant = useCallback(() => {
+    setAssistantOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+  const machineMatch = useMatch('/machines/:id');
+  const machineId = machineMatch?.params.id !== undefined && /^\d+$/.test(machineMatch.params.id)
+    ? Number(machineMatch.params.id) : null;
+
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
@@ -27,9 +38,17 @@ export function AppLayout({ sections }: { sections: Section[] }) {
                 </NavLink>
               </li>
             ))}
+            <li>
+              <button type="button" ref={triggerRef} className="rail-button" aria-expanded={assistantOpen}
+                aria-haspopup="dialog" onClick={() => setAssistantOpen((open) => !open)}>
+                <Bot aria-hidden="true" size={18} />
+                Assistant
+              </button>
+            </li>
           </ul>
         </nav>
       </aside>
+      <AssistantPanel open={assistantOpen} onClose={closeAssistant} machineId={machineId} />
       <main id="main-content" className="app-content" tabIndex={-1}>
         <Outlet />
       </main>
