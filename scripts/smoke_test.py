@@ -47,6 +47,9 @@ HDF_READING = {
 GATEWAY_MACHINE = "CNC-01"
 SCENARIO_MACHINE = "CNC-03"
 SCENARIO = "overheat"
+# The engine acts on a failure signal confirmed over CONFIRM_PREDICTIONS (3)
+# consecutive predictions (SPEC §5.3); a simulator reading may slip in between.
+GATEWAY_ATTEMPTS = 6
 
 
 class Api:
@@ -149,9 +152,13 @@ def run(
         wait_for("readings from the simulator", timeout, all_reporting)
         step("simulator: every machine sends readings")
 
-    # A gateway reading of a clear failure: ingest -> prediction -> engine.
+    # A gateway reporting a lasting failure: ingest -> prediction -> engine.
+    # A single reading is not enough: the signal must be confirmed.
     gw = machines[GATEWAY_MACHINE]
-    body = gateway.ok("POST", f"/machines/{gw['id']}/readings", HDF_READING, 201)
+    for _ in range(GATEWAY_ATTEMPTS):
+        body = gateway.ok("POST", f"/machines/{gw['id']}/readings", HDF_READING, 201)
+        if body["recommendations"]:
+            break
     pred, recos = body["prediction"], body["recommendations"]
     if not recos or not all(r["rationale"] and r["factors"] for r in recos):
         raise Failed(f"a failure reading gave no explained recommendation: {body}")
