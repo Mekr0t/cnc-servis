@@ -70,7 +70,7 @@ infra/azure/ (deploy.sh, README.md)   scripts/smoke_test.py (end-to-end check)  
 
 ## Conventions
 
-- **Language:** everything is in English: code, identifiers, JSON keys, commits, UI texts and documentation (including the final report).
+- **Language:** English for code, identifiers, JSON keys, commits, UI texts, README and technical docs (SPEC, ADRs). The final report is in **Slovak** (team decision, 7 Dec).
 - **Python:** 3.12, type hints everywhere, Pydantic v2, SQLAlchemy 2.0 style (`select()`, `Mapped[]`), synchronous sessions. Routers are thin, logic belongs in `services/`. Ruff (lint + format).
 - **API:** prefix `/api/v1`, `snake_case`, errors `{"detail": ...}`. Every endpoint has a `response_model`. A contract change = a PR approved by the architect and FE.
 - **DB:** schema changes **only** through a new Alembic migration; never edit an already merged migration. Enums per SPEC §2.
