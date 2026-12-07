@@ -4,6 +4,8 @@ CNC Servis lets a dispatcher inspect how operating conditions affect maintenance
 
 ## 7.1 Fleet telemetry simulator
 
+With simulated failures enabled (`SIM_FAILURES=true`), a sustained failure condition in an active scenario can take a machine offline and create a corrective P1 work order. This is the simulated-failure path described in the [fleet simulator specification](../SPEC.md#6-fleet-simulator-generator-roman-runner-samuel) and the [integration chapter follow-up](https://github.com/Mekr0t/cnc-servis/pull/76).
+
 The fleet simulator supplies periodic readings for air temperature, process temperature, spindle speed, torque and accumulated tool wear. It reads each machine’s configured scenario and sends readings through the ingestion endpoint. The [simulator specification](../SPEC.md#6-fleet-simulator-generator-roman-runner-samuel) defines the normal profile and the **Overheat**, **Overload**, **Power** and **Tool wear** variants.
 
 In the overheating scenario, the difference between process and air temperature narrows and spindle speed falls. The detail screen marks the **8.6 K** temperature-difference reference and **1,380 rpm** speed reference, so both conditions can be read alongside the prediction. The tool-wear scenario illustrates the hybrid design. A service rule uses a **200 min** tool-life limit to support tool replacement independently of the model’s performance on wear failures. The rationale for that rule is recorded in [ADR 0003](../adr/0003-hybrid-ml-and-rules.md).

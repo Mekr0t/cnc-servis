@@ -1,0 +1,26 @@
+# Runtime dependencies of the api and simulator images (SPEC §8).
+# Exact pins: loading the model artifacts depends on scikit-learn / xgboost / numpy.
+# After changing scikit-learn, xgboost or numpy, retrain via the trainer container.
+
+# API
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+httpx==0.29.0
+
+# Database
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.9
+alembic==1.20.1
+
+# ML inference (same versions as training)
+numpy==2.3.3
+pandas==2.3.3
+scikit-learn==1.7.2
+# CPU-only build of xgboost (same `xgboost` module, without the CUDA libraries)
+xgboost-cpu==3.0.5
+joblib==1.5.2
+
+# Explainability: SHAP TreeExplainer for top_factors (SPEC §4.6)
+shap==0.54.1
