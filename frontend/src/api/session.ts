@@ -1,12 +1,13 @@
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ApiError, getJson, postJson, setSessionToken } from './client';
-import type { components } from './secured-schema';
+import type { components } from './schema';
 
-export type Account = components['schemas']['Account'];
+export type Account = components['schemas']['AccountOut'];
 export type AccountCreate = components['schemas']['AccountCreate'];
 export type Credentials = components['schemas']['Credentials'];
-type Session = components['schemas']['Session'];
-type SessionState = { session: Session | null; expired: boolean };
+type Session = components['schemas']['SessionOut'];
+type SessionEnd = 'anonymous' | 'expired' | 'signed-out';
+type SessionState = { session: Session | null; end: SessionEnd | null };
 export const SESSION_KEY = ['session'] as const;
 export const ACCOUNTS_KEY = ['accounts'] as const;
 
@@ -31,7 +32,7 @@ function parseSession(value: unknown): Session {
   return { account: value.account, csrf_token: value.csrf_token, expires_at: value.expires_at };
 }
 
-export function updateSession(client: QueryClient, session: Session | null, expired = false) {
+export function updateSession(client: QueryClient, session: Session | null, end: SessionEnd = 'anonymous') {
   setSessionToken(session?.csrf_token ?? null);
   const previous = client.getQueryData<SessionState>(SESSION_KEY)?.session;
   if (!session || previous?.account.id !== session.account.id || previous?.account.role !== session.account.role) {
@@ -40,7 +41,7 @@ export function updateSession(client: QueryClient, session: Session | null, expi
     client.removeQueries(protectedQueries);
     client.getMutationCache().clear();
   }
-  const state = { session, expired };
+  const state = { session, end: session ? null : end };
   client.setQueryData(SESSION_KEY, state);
   return state;
 }
@@ -60,7 +61,7 @@ export function sessionOptions(client: QueryClient) {
         signal.throwIfAborted();
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
         const previous = client.getQueryData<SessionState>(SESSION_KEY);
-        return updateSession(client, null, Boolean(previous?.session || previous?.expired));
+        return updateSession(client, null, previous?.session ? 'expired' : previous?.end ?? 'anonymous');
       }
     },
   });
@@ -82,7 +83,8 @@ export async function signOut(client: QueryClient) {
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
   }
-  updateSession(client, null);
+  await client.cancelQueries({ queryKey: SESSION_KEY });
+  updateSession(client, null, 'signed-out');
 }
 
 export async function listAccounts(signal: AbortSignal) {

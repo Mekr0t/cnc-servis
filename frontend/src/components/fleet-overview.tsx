@@ -1,13 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supportsViewTransitions } from '@/lib/navigation';
 import { machineStatusOrder, statusLabels, useFleet, type FleetSnapshot, type Machine } from '@/api/fleet';
-import { useSession } from '@/api/session';
 import { euros, probability, wholeNumber as count } from '@/lib/formats';
 import { LoadError } from './load-error';
-import { ArchivedMachines, MachineRecordForm } from './machine-management';
 import { MachineStatus, Priority } from './status-badge';
-import { Button } from './ui/button';
 const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 
 function FleetMetrics({ metrics }: { metrics: FleetSnapshot['metrics'] }) {
@@ -60,9 +57,6 @@ function MachineCard({ machine }: { machine: Machine }) {
 
 export function FleetOverview() {
   const fleet = useFleet();
-  const isAdmin = useSession().data?.session?.account.role === 'admin';
-  const [adding, setAdding] = useState(false);
-  const [registered, setRegistered] = useState(false);
   useEffect(() => { document.title = 'Fleet overview | CNC Servis'; }, []);
 
   const machines = fleet.data?.machines.slice().sort((a, b) =>
@@ -73,20 +67,9 @@ export function FleetOverview() {
   return (
     <>
       <header className="screen-title">
-        <div className="machine-heading">
-          <h1>Fleet overview</h1>
-          {isAdmin && !adding && <Button type="button" onClick={() => {
-            setRegistered(false);
-            setAdding(true);
-          }}>Add machine</Button>}
-        </div>
+        <h1>Fleet overview</h1>
         {__MOCK_API__ && <p className="fleet-source">Sample data</p>}
       </header>
-      {isAdmin && adding && <MachineRecordForm onSaved={() => {
-        setAdding(false);
-        setRegistered(true);
-      }} onCancel={() => setAdding(false)} />}
-      {registered && <p className="empty" role="status">Machine registered.</p>}
       {fleet.isPending && <p className="empty" role="status">Loading fleet data…</p>}
       {fleet.isError && <LoadError busy={fleet.isFetching} onRetry={() => void fleet.refetch()}
         message={fleet.data ? 'Could not refresh fleet data. Showing the last available update.' : 'Could not load fleet data.'} />}
@@ -102,7 +85,6 @@ export function FleetOverview() {
             : <ul className="fleet-machines">{machines.map((machine) => <MachineCard key={machine.id} machine={machine} />)}</ul>}
         </section>
       )}
-      {!__MOCK_API__ && <ArchivedMachines />}
     </>
   );
 }

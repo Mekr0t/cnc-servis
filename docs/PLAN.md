@@ -66,7 +66,7 @@ Weaknesses (we admit them openly in the documentation, which looks better than h
 
 Containers: `db` (PostgreSQL), `api` (FastAPI + model), `simulator` (same image, different command), `web` (nginx + built React); `trainer` runs only on demand (profile `train`). On Azure the same images run as Container Apps with a managed PostgreSQL (ADR 0004).
 
-The secured demo adds internal sign-in, administrator-managed accounts and machine registration, and a dedicated simulator identity. Dispatchers retain the current maintenance workflow. Technicians remain assignable service records. Public registration, customer access and email-based password recovery are outside v1. The proposed permissions and API are in [SPEC §3](SPEC.md#secured-demo-proposed-in-eng-11).
+The secured demo adds internal sign-in, administrator-managed accounts and machine registration, and a dedicated simulator identity. Dispatchers retain the current maintenance workflow. Technicians remain assignable service records. Public registration, customer access and email-based password recovery are outside v1.
 
 Delivery order: review the contract with Samuel and Martin (#87), build session handling and the login/account UI (#88 and #89), add API and UI machine management (#90 and #91), then verify the reviewed build via nginx in Compose and Azure (#92).
 
@@ -127,8 +127,6 @@ Rhythm: a short sync on Monday and Thursday (15 min: what I did, what I'm going 
 7. **Models & data**: RF vs. XGBoost; why an accuracy of 96.6 % means nothing (a model that says "nothing ever breaks" has it too).
 
 The demo runs from the public Azure URL; local `docker compose up` is the backup.
-
-Use the [secured demo runbook](secured-demo-runbook.md) for role, machine and simulator verification in Compose and Azure after the secured changes are integrated.
 
 ## 9. Documentation outline and who writes it
 

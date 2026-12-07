@@ -50,7 +50,7 @@ export function LoginPage() {
 
   return <>
     <header className="screen-title"><h1>Sign in</h1></header>
-    {session.data?.expired && <p className="empty" role="status">Your session ended. Sign in to continue.</p>}
+    {session.data?.end === 'expired' && <p className="empty" role="status">Your session ended. Sign in to continue.</p>}
     <form className="record-form" onSubmit={(event) => void submit(event)}>
       <fieldset disabled={busy}>
         <label>Username<input name="username" autoComplete="username" required maxLength={64} /></label>

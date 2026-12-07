@@ -19,7 +19,7 @@ async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(`/api/v1${path}`, { ...init, headers, credentials: 'same-origin' });
 
   if (!response.ok) {
-    if (response.status === 401 && token && token === csrfToken && path !== '/auth/login') {
+    if (response.status === 401 && token && token === csrfToken && path !== '/auth/login' && path !== '/auth/logout') {
       sessionEvents.dispatchEvent(new Event('expired'));
     }
     const body: unknown = await response.json().catch(() => undefined);

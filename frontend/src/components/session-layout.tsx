@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ApiError, sessionEvents } from '@/api/client';
 import { signOut, updateSession, useSession } from '@/api/session';
 import { LoadError } from './load-error';
@@ -11,10 +11,11 @@ import { Button } from './ui/button';
 export function SessionBoundary() {
   const client = useQueryClient();
   const session = useSession();
-  const expiresAt = session.data?.session?.expires_at;
+  const current = session.data?.session;
+  const expiresAt = current?.account.id === 0 ? undefined : current?.expires_at;
 
   useEffect(() => {
-    const expire = () => updateSession(client, null, true);
+    const expire = () => updateSession(client, null, 'expired');
     sessionEvents.addEventListener('expired', expire);
     return () => sessionEvents.removeEventListener('expired', expire);
   }, [client]);
@@ -22,7 +23,7 @@ export function SessionBoundary() {
   useEffect(() => {
     if (!expiresAt) return;
     const timer = window.setTimeout(
-      () => updateSession(client, null, true),
+      () => updateSession(client, null, 'expired'),
       Math.max(0, Date.parse(expiresAt) - Date.now()),
     );
     return () => window.clearTimeout(timer);
@@ -34,7 +35,6 @@ export function SessionBoundary() {
 export function SessionLayout({ sections }: { sections: Section[] }) {
   const client = useQueryClient();
   const location = useLocation();
-  const navigate = useNavigate();
   const session = useSession();
   const [logout, setLogout] = useState<'idle' | 'pending' | 'error'>('idle');
 
@@ -46,6 +46,7 @@ export function SessionLayout({ sections }: { sections: Section[] }) {
   if (!session.data) return <main><p role="status">Checking your session…</p></main>;
   const account = session.data.session?.account;
   if (!account) {
+    if (session.data.end === 'signed-out' || logout === 'pending') return <Navigate to="/login" replace />;
     const { pathname, search, hash } = location;
     return <Navigate to="/login" replace state={{ returnTo: { pathname, search, hash } }} />;
   }
@@ -57,7 +58,6 @@ export function SessionLayout({ sections }: { sections: Section[] }) {
     setLogout('pending');
     try {
       await signOut(client);
-      void navigate('/login', { replace: true });
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) void session.refetch();
       setLogout('error');
@@ -67,8 +67,8 @@ export function SessionLayout({ sections }: { sections: Section[] }) {
   return <AppLayout sections={links} account={
     <div className="rail-account">
       <p>{account.username}<small>{account.role === 'admin' ? 'Administrator' : 'Dispatcher'}</small></p>
-      <Button type="button" className="border border-current bg-transparent" disabled={logout === 'pending'}
-        onClick={() => void logoutCurrentSession()}>{logout === 'pending' ? 'Signing out…' : 'Sign out'}</Button>
+      {account.id !== 0 && <Button type="button" className="border border-current bg-transparent" disabled={logout === 'pending'}
+        onClick={() => void logoutCurrentSession()}>{logout === 'pending' ? 'Signing out…' : 'Sign out'}</Button>}
       {logout === 'error' && <p role="alert">Could not sign out. Try again.</p>}
     </div>
   } />;

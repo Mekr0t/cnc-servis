@@ -92,7 +92,7 @@ export function getSampleMachineSnapshot(id: number, now = Date.now()) {
   const status = dispatchStatus ?? (failure_probability >= 0.8 ? 'critical' : is_failure_predicted ? 'warning' : 'ok');
   const machine: MachineDetail = {
     ...sampleMachineFields(id), customer_id: id <= 3 ? 1 : 2, model: sampleModels[id - 1],
-    hourly_downtime_cost_eur: id === 5 ? 250 : 150, installed_at: null,
+    hourly_downtime_cost_eur: id === 5 ? 250 : 150, installed_at: null, archived_at: null,
     latest_reading: reading, latest_prediction: { failure_probability, is_failure_predicted, ts },
     primary_recommendation: null,
     status,
