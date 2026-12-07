@@ -118,6 +118,8 @@ def reco(
     risk: float = 500.0,
     cost: float = 50.0,
     hours: float = 4.0,
+    p: float = 0.72,
+    downtime: float = 2.0,
 ) -> RecommendationOut:
     return RecommendationOut.model_validate(
         {
@@ -136,12 +138,12 @@ def reco(
             "deadline_at": NOW + timedelta(hours=hours),
             "rationale": rationale or f"because {i}",
             "factors": Factors(
-                p_failure=0.72,
+                p_failure=p,
                 most_likely_mode=mode,
                 risk_eur=risk,
                 action_cost_eur=cost,
                 net_benefit_eur=benefit,
-                downtime_hours=2.0,
+                downtime_hours=downtime,
                 criticality="A",
                 hourly_downtime_cost_eur=400.0,
                 deadline_hours=hours,
@@ -364,6 +366,34 @@ def test_machine_points_to_its_primary_recommendation() -> None:
     assert (r["id"], r["machine"]) == (7, "CNC-03")
 
 
+def test_recommendation_rows_carry_mode_probability_and_downtime() -> None:
+    snap, _ = ctx(recommendations=[reco(7, mode="OSF", p=0.881, downtime=1.5)])
+
+    [r] = records(snap["recommendations"])
+    assert (r["mode"], r["p_fail_pct"], r["downtime_h"]) == ("OSF", 88.1, 1.5)
+
+
+def test_primary_recommendation_stays_past_the_cap() -> None:
+    # 35 P1 recommendations outrank the machine's P4 primary one
+    recos = [reco(i, "P1", machine_code="CNC-09") for i in range(1, 36)]
+    primary = reco(99, "P4")
+    snap, sources = ctx(
+        machines=[machine(primary=(99, "Action", "P4"))],
+        recommendations=[*recos, primary],
+    )
+
+    ids = [r["id"] for r in records(snap["recommendations"])]
+    assert len(ids) == MAX_RECOMMENDATIONS + 1 and ids[-1] == 99
+    assert machine_records(snap)[0]["primary_reco_id"] == 99
+    assert "recommendation 99" in sources
+
+
+def test_no_pointer_to_a_recommendation_that_is_not_given() -> None:
+    snap, _ = ctx(machines=[machine(primary=(99, "Action", "P2"))])
+
+    assert machine_records(snap)[0].get("primary_reco_id") is None
+
+
 def test_model_block_keeps_dummy_baseline_next_to_accuracy() -> None:
     snap, sources = ctx(model_report=model_report())
 
@@ -374,21 +404,18 @@ def test_model_block_keeps_dummy_baseline_next_to_accuracy() -> None:
     assert "model 2026-12-06T1258-rf" in sources
 
 
-# Rationales in the format of the prescriptive engine, ~120 characters each.
-RATIONALES = [
-    "Failure probability 95% (threshold 19%), most likely HDF. Expected loss: "
-    "€971. Increase monitoring. Priority P1: within 1 h.",
-    "Failure probability 88% (threshold 19%), most likely OSF. Expected loss: "
-    "€1,350. Replace the tool. Priority P1: within 1 h.",
-    "Failure probability 64% (threshold 19%), most likely PWF. Expected loss: "
-    "€1,702. Inspect the drive. Priority P2: within 8 h.",
-    "Failure probability 41% (threshold 19%), most likely HDF. Expected loss: "
-    "€492. Service the cooling. Priority P2: within 8 h.",
-    "Failure probability 23% (threshold 19%), most likely TWF. Expected loss: "
-    "€92. Replace the tool soon. Priority P3: within 24 h.",
-    "Tool wear 205 min is over the tool-life limit of 200 min; failure probability "
-    "6%. Replace the tool. Priority P3: within 24 h.",
-]
+def engine_rationale(
+    p: float, mode: str, risk: float, action: str, prio: str, hours: int
+) -> str:
+    """The rationale template of backend/app/services/prescriptive/engine.py."""
+    return (
+        f"Failure probability {p:.0%} (threshold 19%), most likely {mode}. "
+        f"Expected loss without intervention: €{risk:,.0f}. "
+        f"Recommended: {action.lower()}. "
+        f"Priority {prio}: within {hours:g} h."
+    )
+
+
 ACTIONS = [
     "Increased monitoring and a check at the next downtime",
     "Tool (milling cutter) replacement",
@@ -402,14 +429,33 @@ CUSTOMERS = [
     "Torysa Components a.s.",
     "Ondava Machining s.r.o.",
 ]
+PROBABILITIES = [0.947, 0.881, 0.642, 0.413, 0.231, 0.062]
+PRIORITIES = ["P1", "P1", "P2", "P2", "P3", "P3"]
+MODES = ["HDF", "OSF", "PWF", "HDF", "TWF", "TWF"]
+RISKS = [971.33, 1350.0, 1702.48, 492.6, 92.4, 64.8]
+DEADLINES = [1, 1, 8, 8, 24, 24]
+# Four rationales in the engine's own format; the last two follow the
+# alternative and tool-life examples of SPEC §5.4, which state neither the
+# mode nor the probability (hence the mode and p_fail_pct columns).
+RATIONALES = [
+    engine_rationale(
+        PROBABILITIES[i], MODES[i], RISKS[i], ACTIONS[i], PRIORITIES[i], DEADLINES[i]
+    )
+    for i in range(4)
+] + [
+    "Alternative: tool (milling cutter) replacement (€183, 0.5 h downtime, "
+    "net benefit €62) removes the wear risk before the next shift.",
+    "The tool has run for 185 min, 15 min remain until the 200 min limit. "
+    "Recommended: tool (milling cutter) replacement. Priority P3: within 24 h.",
+]
 
 
 def demo_fleet() -> dict[str, Any]:
     """6 machines with a reading, a prediction and a primary recommendation each,
     their 6 open recommendations, 3 open work orders and the model report."""
-    priorities = ["P1", "P1", "P2", "P2", "P3", "P3"]
+    priorities = PRIORITIES
     statuses = ["critical", "critical", "warning", "warning", "attention", "attention"]
-    modes = ["HDF", "OSF", "PWF", "HDF", "TWF", "TWF"]
+    modes = MODES
     machines = [
         machine(
             i,
@@ -422,7 +468,7 @@ def demo_fleet() -> dict[str, Any]:
             rpm=1300 + 97 * i,
             torque=round(31.4 + 5.3 * i, 1),
             wear=35 * i,
-            p=[0.947, 0.881, 0.642, 0.413, 0.231, 0.062][i - 1],
+            p=PROBABILITIES[i - 1],
             primary=(100 + i, ACTIONS[i - 1], priorities[i - 1]),
         )
         for i in range(1, 7)
@@ -436,9 +482,11 @@ def demo_fleet() -> dict[str, Any]:
             action=ACTIONS[i - 1],
             rationale=RATIONALES[i - 1],
             mode=modes[i - 1],
-            risk=[971.33, 1350.0, 1702.48, 492.6, 92.4, 64.8][i - 1],
+            risk=RISKS[i - 1],
             cost=[19.0, 182.5, 450.0, 345.0, 182.5, 182.5][i - 1],
-            hours=[1, 1, 8, 8, 24, 24][i - 1],
+            hours=DEADLINES[i - 1],
+            p=PROBABILITIES[i - 1],
+            downtime=[0, 0.5, 2, 1.5, 0.5, 0.5][i - 1],
         )
         for i in range(1, 7)
     ]
@@ -472,12 +520,14 @@ def test_snapshot_of_a_busy_demo_fleet_is_small() -> None:
     assert len(snap["recommendations"]["rows"]) == 6
     assert len(snap["work_orders"]["rows"]) == 3
     assert "model" in snap
-    assert all(len(r) >= 115 for r in RATIONALES)
+    # the engine's own template: 174-192 characters here, 192 on the demo DB
+    assert all(len(r) >= 170 for r in RATIONALES[:4]), [len(r) for r in RATIONALES]
     assert len(sources) == 2 + 6 + 2
     size = len(serialized(snap))
-    assert size <= 3000, size
+    # measured 3,364 / 5,230 on 2026-12-07; ~10 % headroom
+    assert size <= 3700, size
     prompt = build_system_prompt(snap)
-    assert len(prompt) <= 5000, len(prompt)
+    assert len(prompt) <= 5600, len(prompt)
 
 
 def test_model_block_from_the_real_metrics() -> None:

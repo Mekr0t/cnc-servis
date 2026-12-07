@@ -49,16 +49,21 @@ MACHINE_COLUMNS = (
     "p_fail_pct",
     "primary_reco_id",
 )
-# Left out of a recommendation, because its rationale states them: the failure
-# probability, the most likely mode and the downtime. Whether it is primary
-# follows from primary_reco_id of the machine. Only open recommendations are
-# given, so the status is a flag: accepted, otherwise proposed. The deadline is
-# given as hours from the snapshot (negative = overdue), shorter than a timestamp.
+# The failure mode, probability and downtime come from the recommendation's
+# factors and are kept as columns: rationales do not always state them (an
+# alternative or a tool-life recommendation, and no rationale states the
+# downtime). Whether it is primary follows from primary_reco_id of the machine.
+# Only open recommendations are given, so the status is a flag: accepted,
+# otherwise proposed. The deadline is given as hours from the snapshot
+# (negative = overdue), shorter than a timestamp.
 RECOMMENDATION_COLUMNS = (
     "id",
     "machine",
     "action",
     "priority",
+    "mode",
+    "p_fail_pct",
+    "downtime_h",
     "accepted",
     "risk_eur",
     "action_cost_eur",
@@ -133,7 +138,7 @@ def _fleet(fleet: FleetKpis) -> dict[str, Any]:
     }
 
 
-def _machine_row(m: MachineSummary) -> list[Any]:
+def _machine_row(m: MachineSummary, shown_reco_ids: set[int]) -> list[Any]:
     r = m.latest_reading
     p = m.latest_prediction
     reading: list[Any] = (
@@ -155,13 +160,23 @@ def _machine_row(m: MachineSummary) -> list[Any]:
         m.status.value,
         *reading,
         percent(p.failure_probability) if p else None,
-        m.primary_recommendation.id if m.primary_recommendation else None,
+        _primary_id(m) if _primary_id(m) in shown_reco_ids else None,
     ]
 
 
-def _machines(machines: Sequence[MachineSummary]) -> dict[str, Any]:
-    """A table whose rows are grouped by customer: {customer: [row, ...]}."""
-    table = _table(MACHINE_COLUMNS, [_machine_row(m) for m in machines])
+def _primary_id(m: MachineSummary) -> int | None:
+    return m.primary_recommendation.id if m.primary_recommendation else None
+
+
+def _machines(
+    machines: Sequence[MachineSummary], shown_reco_ids: set[int]
+) -> dict[str, Any]:
+    """A table whose rows are grouped by customer: {customer: [row, ...]}.
+
+    primary_reco_id is given only when that recommendation is in the
+    recommendations table, so it never points to a missing row.
+    """
+    table = _table(MACHINE_COLUMNS, [_machine_row(m, shown_reco_ids) for m in machines])
     if "columns" not in table:
         return table
     grouped: dict[str, list[list[Any]]] = {}
@@ -170,9 +185,9 @@ def _machines(machines: Sequence[MachineSummary]) -> dict[str, Any]:
     return {"columns": table["columns"], "rows_by_customer": grouped}
 
 
-def _focus_machine(m: MachineDetail) -> dict[str, Any]:
+def _focus_machine(m: MachineDetail, shown_reco_ids: set[int]) -> dict[str, Any]:
     """One machine, so a plain object, with the fields only the detail has."""
-    out = dict(zip(MACHINE_COLUMNS, _machine_row(m), strict=True))
+    out = dict(zip(MACHINE_COLUMNS, _machine_row(m, shown_reco_ids), strict=True))
     out["customer"] = m.customer_name
     out["model"] = m.model
     out["downtime_cost_eur_per_h"] = m.hourly_downtime_cost_eur
@@ -190,6 +205,9 @@ def _recommendation_row(r: RecommendationOut, now: datetime) -> list[Any]:
         r.machine_code,
         r.action_name,
         r.priority.value,
+        r.factors.most_likely_mode.value if r.factors.most_likely_mode else None,
+        percent(r.factors.p_failure),
+        _compact(r.factors.downtime_hours),
         r.status == RecommendationStatus.accepted,
         r.risk_eur,
         r.action_cost_eur,
@@ -257,6 +275,14 @@ def build_context(
         ),
     )
     shown_recos = recos[:MAX_RECOMMENDATIONS]
+    # Every machine's primary recommendation stays in the table, even past the
+    # cap, so a machine row can always point to it.
+    primary_ids = {_primary_id(m) for m in machines} - {None}
+    shown_ids = {r.id for r in shown_recos}
+    shown_recos += [
+        r for r in recos[MAX_RECOMMENDATIONS:] if r.id in primary_ids - shown_ids
+    ]
+    shown_reco_ids = {r.id for r in shown_recos}
 
     by_recent = sorted(work_orders, key=lambda w: (w.created_at, w.id), reverse=True)
     open_wos = [w for w in by_recent if w.status in _OPEN_WORK_ORDERS]
@@ -269,7 +295,7 @@ def build_context(
         "snapshot_at": _time(now),
         "units": UNITS,
         "fleet": _fleet(fleet),
-        "machines": _machines(machines),
+        "machines": _machines(machines, shown_reco_ids),
         "recommendations": {
             "total": len(recos),
             **_table(
@@ -284,7 +310,7 @@ def build_context(
     }
     sources = ["fleet KPIs"]
     if focus_machine is not None:
-        snapshot["focus_machine"] = _focus_machine(focus_machine)
+        snapshot["focus_machine"] = _focus_machine(focus_machine, shown_reco_ids)
         sources.append(f"machine {focus_machine.code}")
     else:
         sources.append("machines overview")
