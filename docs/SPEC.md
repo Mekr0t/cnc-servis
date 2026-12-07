@@ -55,16 +55,18 @@ Migrations only through Alembic. Every table has `id` (PK) and `created_at times
 |---|---|---|
 | `customers` | `name`, `ico` null, `contact_email`, `contact_phone` null, `address` null | Customers of the service company |
 | `machines` | `customer_id` FK, `code` unique (e.g. `CNC-03`), `name`, `model`, `criticality` enum `A/B/C`, `hourly_downtime_cost_eur` numeric, `quality_variant` enum `L/M/H`, `status` enum, `sim_scenario` enum, `tool_change_seq` int default 0, `installed_at` date | `status`: `ok`, `attention`, `warning`, `critical`, `maintenance`, `offline`. `sim_scenario`: `normal`, `overheat`, `overload`, `power`, `wear` |
-| `sensor_readings` | `machine_id` FK, `ts`, `quality_variant`, `air_temp_k`, `process_temp_k`, `rotational_speed_rpm` int, `torque_nm`, `tool_wear_min` int, `source` enum `simulator/manual/import` | Index `(machine_id, ts desc)`. `id` is `bigint` |
-| `ml_models` | `version` unique, `task` enum `binary/modes`, `algorithm`, `features` jsonb, `threshold` null, `metrics` jsonb, `artifact_path`, `trained_at`, `is_active` bool | Partial unique index: at most 1 active model per `task` |
-| `predictions` | `reading_id` FK unique, `machine_id` FK, `model_id` FK, `failure_probability`, `is_failure_predicted` bool, `mode_probabilities` jsonb, `derived` jsonb, `top_factors` jsonb null | `derived` = ΔT, power, strain, remaining tool life |
-| `action_catalog` | `code` PK, `name`, `action_type` enum, `description`, `parts_cost_eur`, `labor_hours`, `downtime_hours`, `productivity_loss_hours`, `effectiveness` jsonb, `applicability` jsonb, `active` bool | Seeded from §5.2. `action_type`: `immediate`, `preventive`, `parameter`, `planning`, `monitoring` |
+| `sensor_readings` | `machine_id` FK, `ts`, `quality_variant`, `air_temp_k`, `process_temp_k`, `rotational_speed_rpm` int, `torque_nm`, `tool_wear_min` int, `source` enum `simulator/manual/import` | Index `(machine_id, ts)` (scanned backwards for the latest). `id` is `bigint`. `quality_variant` is copied from the machine at ingest |
+| `ml_models` | `version`, `task` enum `binary/modes`, `algorithm`, `features` jsonb, `threshold` null, `metrics` jsonb, `artifact_path`, `trained_at`, `is_active` bool | Unique `(version, task)`: one export bundle registers a binary and a modes model with the same `version`. Partial unique index: at most 1 active model per `task` |
+| `predictions` | `reading_id` FK unique (on delete cascade), `machine_id` FK, `model_id` FK, `ts`, `failure_probability`, `is_failure_predicted` bool, `mode_probabilities` jsonb, `derived` jsonb, `top_factors` jsonb null | `derived` = ΔT, power, strain, remaining tool life. `model_id` = the binary model (the modes model has the same `version`). `ts` = the reading's `ts`, index `(machine_id, ts)`. `id` is `bigint` |
+| `action_catalog` | `code` PK, `name`, `action_type` enum, `description`, `parts_cost_eur`, `labor_hours`, `downtime_hours`, `productivity_loss_hours`, `effectiveness` jsonb, `applicability` jsonb, `active` bool | Seeded from §5.2. `action_type`: `immediate`, `preventive`, `parameter`, `planning`, `monitoring`. `applicability` keys: `priority`, `tool_wear_min_gte`, `torque_nm_gte`, `fallback` (`{}` = always), documented in `backend/app/seed/data.py` |
 | `recommendations` | `prediction_id` FK, `machine_id` FK, `action_code` FK, `priority` enum `P1–P4`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `deadline_at`, `rationale` text, `factors` jsonb, `is_primary` bool, `status` enum, `miss_count` int default 0, `decided_at` null, `decision_note` null, `updated_at` | `status`: `proposed`, `accepted`, `rejected`, `expired`, `done`. At most 1 open (`proposed`/`accepted`) per (machine, action) pair |
 | `technicians` | `name`, `specialization`, `email`, `active` | |
-| `work_orders` | `machine_id` FK, `recommendation_id` FK null, `technician_id` FK null, `action_code` FK, `kind` enum, `priority`, `status` enum, `planned_for` null, `started_at` null, `completed_at` null, `actual_cost_eur` null, `notes` null | `kind`: `preventive`, `corrective`, `inspection`, `parameter_change`. `status`: `new`, `planned`, `in_progress`, `done`, `cancelled` |
+| `work_orders` | `machine_id` FK, `recommendation_id` FK null unique, `technician_id` FK null, `action_code` FK, `kind` enum, `priority`, `status` enum, `planned_for` null, `started_at` null, `completed_at` null, `actual_cost_eur` null, `notes` null | `kind`: `preventive`, `corrective`, `inspection`, `parameter_change`. `status`: `new`, `planned`, `in_progress`, `done`, `cancelled` |
 | `machine_events` *(could)* | `machine_id`, `type` (`failure`), `mode`, `ts` | Only with `SIM_FAILURES=true` |
 
-**Seed** (Martin prepares the values, Samuel writes them into the seed script): 3 customers, 6 machines (`CNC-01` to `CNC-06`, a mix of criticality A/B/C and variants L/M/H), 3 technicians, the action catalog from §5.2.
+**Seed** (Martin prepares the values, Samuel writes them into the seed script): 3 customers, 6 machines (`CNC-01` to `CNC-06`, a mix of criticality A/B/C and variants L/M/H), 3 technicians, the action catalog from §5.2. The values are in `backend/app/seed/data.py`. `python -m app.seed` (run by `entrypoint.sh` after the migrations) inserts each group (catalog, customers + machines, technicians) only when its table is empty, so it never overwrites data changed through the API; changed seed values apply after `docker compose down -v`.
+
+Money and hours are `numeric` (12,2 / 6,2), probabilities `double precision`. Enum types are PostgreSQL enums with the values listed here (the same values as in the API).
 
 **Machine status** is derived from the highest priority of an open recommendation: P1 → `critical`, P2 → `warning`, P3 → `attention`, none/P4 → `ok`. A work order in `in_progress` with an action that requires downtime → `maintenance`. A simulated failure → `offline`.
 
@@ -83,8 +85,8 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/machines/{id}` | Machine detail |
 | PATCH | `/machines/{id}` | Change `criticality`, `quality_variant`, `sim_scenario` (demo control) |
 | POST | `/machines/{id}/readings` | **Reading ingest** → store reading → prediction → prescription → store everything → return the prediction with recommendations |
-| GET | `/machines/{id}/readings?since=&limit=` | Time series for charts |
-| GET | `/machines/{id}/predictions?since=&limit=` | Probability history |
+| GET | `/machines/{id}/readings?since=&limit=` | Time series for charts: the latest `limit` readings (default 200), after `since` if given, sorted by `ts` ascending |
+| GET | `/machines/{id}/predictions?since=&limit=` | Probability history: the latest `limit` predictions (default 200), after `since` if given, sorted by `ts` ascending; item format below |
 | POST | `/machines/{id}/events` | *(could)* simulated failure |
 | POST | `/predict` | **What-if**: stateless prediction + recommendations, **stores nothing** |
 | GET | `/recommendations?status=&priority=&machine_id=` | List of recommendations |
@@ -96,7 +98,7 @@ Prefix `/api/v1`. Errors in the format `{"detail": "..."}` (FastAPI standard). P
 | GET | `/actions` | Action catalog |
 | GET | `/technicians` | Technicians |
 | GET | `/models` | Registered models + metrics + algorithm comparison (for the Models & data page) |
-| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, sum of `risk_eur` of open recommendations, avoided loss (sum of `net_benefit_eur` of completed ones) |
+| GET | `/analytics/fleet` | KPIs: machine counts by status, open recommendations by priority, expected loss = for each machine the `risk_eur` of its most recent open primary (`is_primary`) recommendation, summed over machines (alternatives repeat the same `risk_eur`, so they are not added), avoided loss (sum of `net_benefit_eur` of completed ones) |
 | GET | `/analytics/dataset` | Dataset summary and data for the 2 EDA charts (precomputed in `ml/reports/eda.json`) |
 
 ### Example: `POST /api/v1/predict`
@@ -121,7 +123,7 @@ Response (probability values are illustrative):
 
 ```json
 {
-  "model_version": "2026-12-09-rf-v1",
+  "model_version": "2026-12-09T1400-rf",
   "failure_probability": 0.72,
   "threshold": 0.30,
   "is_failure_predicted": true,
@@ -149,6 +151,47 @@ Response (probability values are illustrative):
   ]
 }
 ```
+
+### Example: `GET /api/v1/machines/{id}/predictions` item
+
+One item per stored prediction. `ts` is the timestamp of the reading, `model_version` and `threshold` come from the model that made the prediction (`ml_models`), so old points keep the threshold they were judged by after a retrain.
+
+```json
+{
+  "id": 1842,
+  "reading_id": 1842,
+  "ts": "2026-12-10T10:42:05Z",
+  "model_version": "2026-12-09-rf-v1",
+  "failure_probability": 0.72,
+  "threshold": 0.30,
+  "is_failure_predicted": true,
+  "mode_probabilities": {"TWF": 0.02, "HDF": 0.68, "PWF": 0.03, "OSF": 0.05},
+  "derived": {"delta_t_k": 8.3, "power_w": 7175, "strain_min_nm": 7322, "tool_life_remaining_min": 60},
+  "top_factors": [
+    {"feature": "delta_t_k", "value": 8.3, "contribution": 0.31},
+    {"feature": "rotational_speed_rpm", "value": 1310, "contribution": 0.22},
+    {"feature": "torque_nm", "value": 52.3, "contribution": 0.07}
+  ]
+}
+```
+
+`top_factors` is filled only for predictions with `failure_probability >= threshold` (§4.6); below the threshold it is `null`, and the UI shows an empty state.
+
+### Contract v1 (ARCH-05)
+
+The full contract (every request and response schema) is the OpenAPI document of the API. Its snapshot `backend/openapi.json` is committed: `python -m app.openapi` regenerates it, and a test fails when it is out of date, so every contract change shows up as a diff in the PR. The frontend generates its types from it (`npm run gen:api`). Decisions on top of the table above:
+
+- Path parameters are named `{id}`. List endpoints take `?limit=&offset=` (default 100, at most 1000). Time series (`/readings`, `/predictions`) return the latest `limit` items (default 200, at most 1000) sorted by `ts` ascending, and `since` is exclusive (`ts > since`).
+- `POST /machines/{id}/readings` takes only the measured values (+ optional `source`, default `simulator`). `quality_variant` comes from the machine and `ts` is set by the server. Response: `{reading_id, prediction, recommendations}`.
+- Inputs of the ingest and of `/predict` are validated against physical bounds (the same as `clean.py`: air 270–330 K, process 280–340 K, 500–5,000 rpm, 0–200 Nm, 0–500 min) → 422 outside them. The what-if sliders use the narrower training ranges `input_ranges` from `GET /models`.
+- `mode_probabilities` always has exactly the keys `TWF`, `HDF`, `PWF`, `OSF`.
+- Recommendations carry `is_primary`; alternatives of the same prediction are separate items with `is_primary = false` and the same `risk_eur`.
+- `factors` of a recommendation: `p_failure`, `most_likely_mode`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `downtime_hours`, `criticality`, `hourly_downtime_cost_eur`, `deadline_hours` (filled by the prescriptive engine).
+- `GET /analytics/fleet` returns `expected_loss_eur` (the expected loss of the fleet) and `avoided_loss_eur`.
+- `accept` returns the created work order, `reject` the updated recommendation. `PATCH /work-orders/{id}` cannot set `done`; that only happens via `.../complete`. Empty PATCH bodies → 422.
+- Responses denormalize the names the UI shows: `customer_name`, `machine_code`, `action_name`, `technician_name`.
+- `GET /models` is a subset of `ml/reports/metrics.json` plus `active_model` (null without a model); `GET /analytics/dataset` is `ml/reports/eda.json`.
+- Errors: `{"detail": "..."}`; for 422 `detail` is FastAPI's list of validation errors. 404 unknown id, 409 not allowed in the current status, 503 no active model (or, for `GET /models` and `GET /analytics/dataset`, no training reports in `REPORTS_DIR`).
 
 ---
 
@@ -239,27 +282,41 @@ ml/reports/
 └── figures/*.png       # images for the documentation
 ```
 
-`metadata.json`:
+`metadata.json` (written by `ml/src/export.py`; every number is copied from `reports/metrics.json`, the metrics are test-set values at the chosen threshold):
 
 ```json
 {
-  "version": "2026-12-09-rf-v1",
+  "version": "2026-12-09T1400-rf",
   "trained_at": "2026-12-09T14:00:00Z",
   "sklearn_version": "x.y.z",
-  "binary": {"algorithm": "RandomForestClassifier", "features": ["..."], "threshold": 0.30, "metrics": {"f1": 0.0, "pr_auc": 0.0}},
-  "modes":  {"algorithm": "RandomForestClassifier", "labels": ["TWF", "HDF", "PWF", "OSF"], "metrics": {"recall_per_mode": {}}},
-  "dataset": {"name": "AI4I 2020", "rows": 10000, "positives": 339}
+  "versions": {"xgboost": "x.y.z", "numpy": "x.y.z", "pandas": "x.y.z", "python": "x.y.z"},
+  "binary": {"algorithm": "RandomForestClassifier", "calibration": "isotonic", "features": ["..."], "threshold": 0.19, "metrics": {"f1": 0.0, "pr_auc": 0.0, "precision": 0.0, "recall": 0.0, "brier": 0.0, "cv_pr_auc": 0.0}},
+  "modes":  {"algorithm": "RandomForestClassifier", "labels": ["TWF", "HDF", "PWF", "OSF"], "features": ["..."], "metrics": {"recall_per_mode": {}, "pr_auc_per_mode": {}, "top_mode_accuracy": 0.0}},
+  "dataset": {"name": "AI4I 2020", "rows": 10000, "positives": 339},
+  "input_ranges": {"split": "train", "columns": {"air_temp_k": {"min": 295.3, "max": 304.5}, "process_temp_k": {"min": 305.7, "max": 313.8}, "rotational_speed_rpm": {"min": 1168, "max": 2886}, "torque_nm": {"min": 3.8, "max": 76.6}, "tool_wear_min": {"min": 0, "max": 253}}},
+  "files": {"model_binary.joblib": 0, "model_modes.joblib": 0}
 }
 ```
 
+`input_ranges` holds the min and max of the five raw numeric inputs (K, rpm, Nm, min) over the training split, computed by `train.py` and copied unchanged into `metadata.json` (the values above are illustrative). The what-if screen (§7) bounds its sliders to `input_ranges`, served by `GET /models`. Older metadata without the key still loads (`input_ranges` is `None`).
+
 - The artifacts in `current/` are **committed** (target < 20 MB; for RF limit `max_depth` / `n_estimators`) so that `docker compose up` works from a clean clone without training.
-- At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it.
-- Training: `docker compose --profile train run --rm trainer`. It uses the same image as the API, hence the same library versions.
+- At startup the API loads `MODEL_DIR`, compares `sklearn_version` with the installed version (logs a warning on mismatch), registers the model in `ml_models` and activates it (the binary and the modes row of the bundle; the previous version is deactivated). Without artifacts the API still starts and the prediction endpoints answer 503. For inference the forests run single-threaded (`n_jobs=1`): for one reading the thread pool of `n_jobs=-1` costs more than the prediction (≈240 ms → ≈45 ms), the probabilities do not change.
+- Training: `docker compose --profile train run --rm trainer` (runs `python ml/src/train.py --artifacts-dir ml/artifacts/current`; without `--artifacts-dir` the script exports nothing). It uses the same image as the API, hence the same library versions. The exported models are fitted on the training split (the one the test metrics describe); `binary` is the calibrated variant iff `calibration` is `isotonic`. Export fails if the artifacts exceed 20 MB.
 - For the hosted deployment the artifacts are baked into the api image (§8), so no volume is needed on Azure.
 
 ### 4.6 Explainability *(should)*
 
-SHAP `TreeExplainer` over the binary model → `top_factors` (the 3 features with the largest positive contribution). Computed only when `p ≥ threshold` and for `/predict`, not for every simulated reading. Fallback: global feature importance from the model.
+SHAP `TreeExplainer` over the binary model → `top_factors` (the 3 features with the largest positive contribution). Computed only when `p ≥ threshold`, in `prediction_service.run_models`, so both `POST /predict` (what-if) and reading ingest get it; ingest stores it in `predictions.top_factors` (returned by the predictions list, which the machine detail screen uses). Below the threshold it stays `null`. The explainer lives on `ModelBundle.explainer`, built once in `load_model_bundle`; if it cannot be built the field stays `null` and loading still succeeds. Fallback: global feature importance from the model.
+
+Implementation: `backend/app/ml/explain.py` (`build_explainer(model, features)`, `top_factors(explainer, x, k=3)`).
+
+- **Built once:** the explainer is created when the model is loaded (building it copies the trees, so it is not done per request). Explaining one row with a built explainer must stay far below a 500 ms budget (`backend/tests/ml/test_explain.py` asserts this on forests of the training size); `ml/src/explain_check.py` prints the measured per-row time on the machine it runs on, but it is not stored in `shap.json` because it varies by machine.
+- **Calibrated model:** the exported binary model is a `CalibratedClassifierCV`, which `TreeExplainer` cannot take directly. Each inner fitted forest (`calibrated_classifiers_[i].estimator`) is explained and the class-1 SHAP values are averaged. `contribution` is therefore in the **uncalibrated forest probability** space: expected value plus the sum of all contributions equals the mean inner-forest probability, not the calibrated `failure_probability`. Isotonic calibration is monotonic, so the ranking of the factors is meaningful, but the numbers do not add up to the displayed probability (the UI should present them as relative influence, not as percentage points of `failure_probability`).
+- **Other models:** a plain random forest is explained directly (probability units); XGBoost uses the explainer's default output (log-odds units).
+- **Only positive contributions** are returned, sorted descending, so there can be fewer than 3 items. `value` is the feature value of the explained row (K, rpm, Nm, min, W as in the API).
+- **Fallback:** if `TreeExplainer` does not support the model or SHAP raises (at build time or per call), the explainer switches to `method == "importance"`: contributions are the global `feature_importances_`, identical for every row (importance-weighted, not row specific); `value` is still the row's value. Models without importances give an empty list. Explaining never makes `/predict` fail.
+- **Does SHAP surface the derived features?** `ml/src/explain_check.py` writes `ml/reports/shap.json` and `figures/09_shap_importance.png` (test split, labels only group the report): see `ml/README.md`.
 
 ---
 
@@ -348,6 +405,8 @@ The rationale (`rationale.py`) builds a sentence from a template: probability an
 
 **Persistence (in the service layer, not in the engine):** for each (machine, action) pair there is at most 1 open recommendation. If the action is recommended again, the record is updated (a higher priority escalates, a lower one does not change it) and `miss_count = 0`. If it is not recommended, `miss_count += 1`; after `EXPIRE_AFTER_MISSES` a `proposed` recommendation moves to `expired`. An accepted (`accepted`) one is never changed automatically.
 
+**Interface (ARCH-06):** `engine.recommend(pred, reading, machine, catalog, now, cfg) -> EngineResult(priority, recommendations)` with the input and output types in `engine.py`; `recommendation_service.persist` stores the result as described above, then the machine status is recomputed (§2). Until DOM-04 the engine implements steps 1, 2 and 5 only (every non-P4 prediction gets the `MONITOR` fallback); DOM-04 adds steps 3, 4 and 6 and the rationale templates without changing the interface.
+
 ### 5.5 Worked example (for the documentation)
 
 A machine with criticality B (€150/h), the reading from §3: `p = 0.72`, `p_HDF = 0.68`, `p_OSF = 0.05`, `p_PWF = 0.03`, `p_TWF = 0.02`.
@@ -390,6 +449,7 @@ Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (l
 
 - air: AR(1) around 300 K, `air = 300 + 0.995·(air − 300) + N(0; 0.2)` → standard deviation ≈ 2 K
 - process: `air + 10 + offset`, the offset is AR(1) with a standard deviation ≈ 1 K (in the data ΔT: mean 10.0, std 1.0)
+  The offset is `-0.35·(air − 300) + AR(1) (phi 0.95)`, so that ΔT keeps std 1 K and the process std matches the data (1.5 K); see `ml/reports/sim_check.json`.
 - torque: `N(40; 10)`, clipped to ≥ 3 Nm
 - speed: `1540 − 16·(torque − 40) + N(0; 80)` (in the data the speed–torque correlation is −0.875)
 - wear: `+ {L: 2, M: 3, H: 5} × SIM_WEAR_SCALE` per cycle
@@ -403,6 +463,8 @@ Module `backend/app/sim/`: `generator.py` (pure logic, testable), `runner.py` (l
 | `overload` | torque `N(60; 5)` | OSF (strain grows), possibly PWF |
 | `power` | torque ≈ 70 Nm and speed ≈ 1,450 (power > 9,000 W), or torque ≈ 10 Nm (power < 3,500 W) | PWF |
 | `wear` | `SIM_WEAR_SCALE × 10` | TWF (tool-life rule), later OSF |
+
+**Scenario dynamics** (`generator.py`): each of `overheat`, `overload`, `power` has an intensity that closes 30 % of the remaining gap per cycle (so charts show a trend) and relaxes the same way after switching back. `overheat` targets air +3.5 K, ΔT 8.0 K with the ΔT fluctuation shrunk to 25 %, speed `N(1300; 50)` independent of torque; `overload` targets torque `N(60; 5)`; `power` picks a branch at its start (torque `N(70; 3)` at speed `N(1450; 40)`, or torque `N(10; 2)` at speed `N(1500; 40)`). `wear` multiplies the wear step by 10 immediately.
 
 **Simulated failures** *(could, `SIM_FAILURES=true`):* the AI4I rules are applied to the generated reading (HDF: ΔT < 8.6 K and speed < 1,380; PWF: power < 3,500 W or > 9,000 W; OSF: strain > 11,000/12,000/13,000 for L/M/H; TWF: wear reaches a random limit of 200–240) → `POST /machines/{id}/events` → machine `offline` + corrective P1 work order.
 
@@ -435,7 +497,7 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 
 ## 8. Docker and configuration *(owner: Samuel)*
 
-- `backend/Dockerfile`, multi-stage: `base` (python:3.12-slim + `requirements.txt` + `requirements-dev.txt` with pytest, ruff, httpx) → `api` (code, model artifacts, `entrypoint.sh`: `alembic upgrade head` → seed if the DB is empty → `exec "$@"`) → `trainer` (+ `requirements-ml.txt`: matplotlib, seaborn, jupyter). `xgboost` and `shap` belong in `requirements.txt` because the API needs them too (loading the XGB model, `top_factors`).
+- `backend/Dockerfile`, multi-stage: `base` (python:3.12-slim + `requirements.txt` + `requirements-dev.txt` with pytest, ruff) → `api` (code, model artifacts, `entrypoint.sh`: `alembic upgrade head` → seed if the DB is empty → `exec "$@"`, skipped with `RUN_MIGRATIONS=false`) → `trainer` (+ `requirements-ml.txt`: pyarrow, matplotlib). `httpx` (simulator runner) and `xgboost` (loading an XGB model) belong in `requirements.txt` because the api image needs them; `xgboost` is installed as `xgboost-cpu` (same `xgboost` module, no CUDA libraries). `shap` is added to `requirements.txt` with `top_factors` (§4.6).
 - **Model artifacts are baked into the api image** (`COPY ml/artifacts/current /models/current`), so the image runs unchanged both locally and on Azure. As a consequence the backend image build context is the **repo root** (`context: .`, `dockerfile: backend/Dockerfile`). `docker-compose.dev.yml` may keep a bind mount of `ml/artifacts/current` over `/models/current` so a freshly trained model is picked up without a rebuild.
 - `frontend/Dockerfile`: `node:lts-alpine` build → `nginx:alpine`. The nginx config is an envsubst template (`templates/default.conf.template` of the official nginx image): SPA fallback + proxy `/api/` → `${API_UPSTREAM}/api/`. The proxy target comes from `API_UPSTREAM` (default `http://api:8000`).
 - `docker-compose.yml` (demo) + `docker-compose.dev.yml` (API hot reload; the frontend runs natively via `npm run dev`).
@@ -447,12 +509,14 @@ States of every screen: loading, error (with a *Retry* button), empty data.
 | `DB_PORT` / `API_PORT` / `WEB_PORT` | 5433 / 8000 / 8080 | Ports on the host |
 | `API_UPSTREAM` | `http://api:8000` | web only: nginx proxy target for `/api/`. On Azure the internal FQDN of the `api` app |
 | `MODEL_DIR` | `/models/current` | Path to the artifacts in the container |
+| `REPORTS_DIR` | `/reports` | `metrics.json` and `eda.json` of the training (`GET /models`, `GET /analytics/dataset`), copied into the image |
 | `CORS_ORIGINS` | `http://localhost:5173` | Vite dev server (not needed in production, `/api` is proxied from the same origin) |
 | `SIM_ENABLED` | `true` | Enable the simulator |
 | `SIM_TICK_SECONDS` | `5` | Reading period (on Azure `15`) |
 | `SIM_WEAR_SCALE` | `0.2` | Wear speed (1 = as in the dataset) |
 | `SIM_FAILURES` | `false` | Simulated failures (could) |
 | `LOG_LEVEL` | `info` | |
+| `RUN_MIGRATIONS` | `true` | api image only: run `alembic upgrade head` + seed in `entrypoint.sh` before the command. The simulator sets `false` |
 
 Python libraries are pinned to exact versions (`==`) in `backend/requirements*.txt`, especially `scikit-learn`, `xgboost` and `numpy`, because loading the model depends on them.
 
