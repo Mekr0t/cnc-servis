@@ -37,6 +37,10 @@ class EngineConfig:
     # Predictions without the need after which a proposed recommendation expires.
     # 36 misses = about 3 minutes at the simulator's 5 s tick (15 s with 3).
     expire_after_misses: int = 36
+    # The failure signal must hold in this many consecutive predictions of the
+    # machine before it drives a recommendation (applied at ingest, SPEC 5.4);
+    # 3 = 15 s at the 5 s simulator tick.
+    confirm_predictions: int = 3
 
     # Priority rules (SPEC §5.4, step 2).
     p1_probability: float = 0.8

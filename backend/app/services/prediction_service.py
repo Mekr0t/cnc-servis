@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -79,6 +79,29 @@ def run_models(
     )
 
 
+def _confirmed(
+    db: Session, machine_id: int, out: ModelOutput, current_id: int, k: int
+) -> ModelOutput:
+    """``out`` with the probabilities confirmed over the machine's last ``k``
+    predictions (the current one included): the minimum, per value. A machine
+    with fewer predictions uses the ones it has. Threshold and derived values
+    stay the current ones."""
+    previous = db.execute(
+        select(Prediction.failure_probability, Prediction.mode_probabilities)
+        .where(Prediction.machine_id == machine_id, Prediction.id != current_id)
+        .order_by(Prediction.ts.desc(), Prediction.id.desc())
+        .limit(k - 1)
+    ).all()
+    return replace(
+        out,
+        failure_probability=min([out.failure_probability, *(p for p, _ in previous)]),
+        mode_probabilities={
+            m: min([v, *(modes.get(m, 0.0) for _, modes in previous)])
+            for m, v in out.mode_probabilities.items()
+        },
+    )
+
+
 def _engine(
     db: Session,
     out: ModelOutput,
@@ -151,7 +174,10 @@ def ingest_reading(
     db.flush()
 
     context = MachineContext(machine.criticality, machine.hourly_downtime_cost_eur)
-    result = _engine(db, out, body, context, now)
+    confirmed = _confirmed(
+        db, machine.id, out, pred.id, DEFAULT_CONFIG.confirm_predictions
+    )
+    result = _engine(db, confirmed, body, context, now)
     rows = recommendation_service.persist(db, machine, pred, result.recommendations)
     recommendation_service.refresh_machine_status(db, machine)
     db.commit()
