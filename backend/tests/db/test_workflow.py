@@ -95,17 +95,27 @@ def test_completing_a_tool_replacement_resets_the_simulated_tool(
     assert detail["sim_scenario"] == "normal"
 
 
-def test_completion_expires_the_other_proposed_recommendations(
-    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+@pytest.mark.parametrize(
+    ("priority", "expected"),
+    [("P1", "proposed"), ("P2", "expired"), ("P3", "expired")],
+)
+def test_completion_expires_proposals_that_are_not_more_urgent(
+    db: Session,
+    client: TestClient,
+    fakes: Fakes,
+    machine: Machine,
+    priority: str,
+    expected: str,
 ) -> None:
     reco = _first_reco(client, machine)
+    assert reco["priority"] == "P2"
     primary = db.get(Recommendation, reco["id"])
     assert primary is not None
     other = Recommendation(
         prediction_id=primary.prediction_id,
         machine_id=primary.machine_id,
         action_code="COOLING_SERVICE",
-        priority=primary.priority,
+        priority=priority,
         risk_eur=primary.risk_eur,
         action_cost_eur=382.5,
         net_benefit_eur=351.9,
@@ -121,7 +131,9 @@ def test_completion_expires_the_other_proposed_recommendations(
     client.post(f"{API}/work-orders/{wo['id']}/complete", json={})
 
     db.refresh(other)
-    assert other.status == "expired"
+    assert other.status == expected
+    status = "critical" if expected == "proposed" else "ok"
+    assert _machine(client, machine)["status"] == status
 
 
 # --- recommendations ---
@@ -214,8 +226,52 @@ def test_patch_assigns_and_clears_the_technician(
     ).json()
 
     assert assigned["technician_name"] == tech.name
+    assert assigned["status"] == "planned"
     assert cleared["technician_id"] is None
     assert cleared["status"] == "new"
+
+
+def test_patch_keeps_an_explicit_or_started_status(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    reco = _first_reco(client, machine)
+    wo = client.post(f"{API}/recommendations/{reco['id']}/accept", json={}).json()
+    tech = _technician(db)
+    url = f"{API}/work-orders/{wo['id']}"
+
+    explicit = client.patch(url, json={"technician_id": tech.id, "status": "new"})
+    client.patch(url, json={"status": "in_progress"})
+    started = client.patch(url, json={"technician_id": None})
+
+    assert explicit.json()["status"] == "new"
+    assert started.json()["status"] == "in_progress"
+
+
+def test_patch_with_a_null_status_is_422(
+    client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    reco = _first_reco(client, machine)
+    wo = client.post(f"{API}/recommendations/{reco['id']}/accept", json={}).json()
+
+    r = client.patch(f"{API}/work-orders/{wo['id']}", json={"status": None})
+
+    assert r.status_code == 422
+
+
+def test_cancelling_keeps_a_recommendation_that_is_no_longer_accepted(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    reco = _first_reco(client, machine)
+    wo = client.post(f"{API}/recommendations/{reco['id']}/accept", json={}).json()
+    row = db.get(Recommendation, reco["id"])
+    assert row is not None
+    row.status = "done"
+    db.flush()
+
+    client.patch(f"{API}/work-orders/{wo['id']}", json={"status": "cancelled"})
+
+    db.refresh(row)
+    assert row.status == "done"
 
 
 def test_in_progress_work_order_with_downtime_puts_the_machine_in_maintenance(
