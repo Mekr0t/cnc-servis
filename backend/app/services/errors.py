@@ -35,7 +35,7 @@ class ConflictError(ServiceError):
 
 
 class TooManyRequestsError(ServiceError):
-    """Sign-in rate limit (429)."""
+    """Too many requests: the sign-in limit or a rate-limited upstream service (429)."""
 
     status_code = 429
 
@@ -44,3 +44,9 @@ class UnavailableError(ServiceError):
     """A dependency is missing, e.g. no model is loaded (503)."""
 
     status_code = 503
+
+
+class UpstreamError(ServiceError):
+    """The upstream service failed, timed out or answered nonsense (502)."""
+
+    status_code = 502
