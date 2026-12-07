@@ -16,6 +16,13 @@ docker compose up --build
 - Application: <http://localhost:8080>
 - API documentation (Swagger): <http://localhost:8000/docs>
 
+Only Docker (with Compose v2) is needed. The first build takes a few minutes. To check that the whole demo works, run the end-to-end smoke test once the stack is up (≈ 1 min; it accepts and completes one recommendation, so it changes the demo data):
+
+```bash
+docker compose cp scripts/smoke_test.py api:/tmp/smoke_test.py
+docker compose exec api python /tmp/smoke_test.py
+```
+
 Development mode and other commands are in [`CLAUDE.md`](CLAUDE.md#commands).
 
 ## Deployment

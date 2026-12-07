@@ -40,13 +40,15 @@ Production runs the same containers on Azure Container Apps + Azure PostgreSQL F
 ```bash
 cp .env.example .env                                   # once after cloning
 docker compose up --build                              # the whole demo: http://localhost:8080, Swagger :8000/docs
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build   # dev: db + api (reload); --profile sim adds the simulator
-cd frontend && npm install && npm run dev              # FE dev server :5173 (proxy /api → :8000)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build   # dev: db + api (reload) + simulator
+cd frontend && npm install && npm run dev              # FE dev server :5173 on sample data (no API needed)
+npm run dev -- --mode live                             # FE dev server against the API (proxy /api → :8000)
 npm run gen:api                                        # TS types from http://localhost:8000/openapi.json
 docker compose exec api pytest                         # backend tests (own DB <name>_test, created on first run)
 docker compose exec api ruff check . && docker compose exec api ruff format --check .
 docker compose exec api alembic revision --autogenerate -m "description"   # new migration
 docker compose --profile train run --rm trainer        # retrain the model → ml/artifacts/current/
+docker compose cp scripts/smoke_test.py api:/tmp/smoke_test.py && docker compose exec api python /tmp/smoke_test.py   # end-to-end demo check through the API
 docker compose down -v                                 # delete the DB too (clean start)
 ```
 
@@ -63,7 +65,7 @@ backend/alembic/, backend/tests/
 frontend/src/ pages/, components/, api/ (client + generated schema.d.ts), twin/ (3D twin), lib/
 ml/ src/ (clean, eda, train, evaluate), notebooks/, artifacts/current/, reports/
 data/raw/ai4i2020.csv (do not edit)   docs/ PLAN, SPEC, BACKLOG, adr/, report/
-infra/azure/ (deploy.sh, README.md)   AGENTS.md (pointer to this file)
+infra/azure/ (deploy.sh, README.md)   scripts/smoke_test.py (end-to-end check)   AGENTS.md (pointer to this file)
 ```
 
 ## Conventions

@@ -36,6 +36,7 @@ SPEC_ENDPOINTS: set[tuple[str, str]] = {
     ("get", "/models"),
     ("get", "/analytics/fleet"),
     ("get", "/analytics/dataset"),
+    ("post", "/assistant/chat"),
 }
 
 READING = {
@@ -132,29 +133,6 @@ def test_models_report_has_input_ranges(openapi: dict[str, Any]) -> None:
 
 
 # --- stubs and validation ---
-
-
-@pytest.mark.parametrize(
-    ("method", "path", "body"),
-    [
-        ("get", "/machines", None),
-        ("get", "/machines/1", None),
-        ("patch", "/machines/1", {"sim_scenario": "overheat"}),
-        ("get", "/recommendations?status=proposed&priority=P2", None),
-        ("post", "/recommendations/1/accept", {}),
-        ("post", "/recommendations/1/reject", {"note": "not now"}),
-        ("get", "/work-orders", None),
-        ("patch", "/work-orders/1", {"status": "in_progress"}),
-        ("post", "/work-orders/1/complete", {"actual_cost_eur": 120}),
-        ("get", "/analytics/fleet", None),
-    ],
-)
-def test_stub_returns_501(
-    client: TestClient, method: str, path: str, body: dict[str, Any] | None
-) -> None:
-    r = client.request(method, P + path, json=body)
-    assert r.status_code == 501, r.text
-    assert r.json()["detail"].startswith("Not implemented yet (")
 
 
 @pytest.mark.parametrize(

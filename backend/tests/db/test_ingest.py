@@ -1,8 +1,7 @@
 """Reading ingest, what-if and the time series (ARCH-06, SPEC §3, §5.4).
 
-The models are fakes with fixed probabilities, so the pipeline (store ->
-predict -> engine -> persist -> machine status) is tested deterministically.
-The real model is tested in test_real_model.py.
+The models are fakes with fixed probabilities (support.py); the real model is
+tested in test_real_model.py.
 """
 
 from __future__ import annotations
@@ -10,7 +9,7 @@ from __future__ import annotations
 import statistics
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -21,124 +20,27 @@ from fastapi.testclient import TestClient
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import StratifiedKFold
-from sqlalchemy import func, select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+from support import (
+    CALM_MODES,
+    OVERHEAT,
+    OVERHEAT_MODES,
+    FakeBinary,
+    FakeModes,
+    Fakes,
+    count,
+    fake_bundle,
+    ingest,
+    recos,
+)
 
 from app.api.v1.common import get_model_runtime
 from app.main import app
 from app.ml.explain import Explainer, build_explainer
 from app.ml.features import FEATURES, build_features
-from app.ml.inference import MODE_LABELS
-from app.ml.registry import ModelBundle
 from app.models import Machine, MlModel, Prediction, Recommendation, SensorReading
-from app.seed import seed
 from app.services.model_service import ModelRuntime
-
-# S2 of SPEC §5.6: overheating, criticality B.
-OVERHEAT = {
-    "air_temp_k": 303.4,
-    "process_temp_k": 311.6,
-    "rotational_speed_rpm": 1310,
-    "torque_nm": 52.3,
-    "tool_wear_min": 140,
-}
-OVERHEAT_MODES = {"TWF": 0.02, "HDF": 0.68, "PWF": 0.03, "OSF": 0.05}
-CALM_MODES = dict.fromkeys(MODE_LABELS, 0.001)
-
-
-@dataclass
-class FakeBinary:
-    p: float = 0.72
-    classes_: np.ndarray = field(default_factory=lambda: np.array([0, 1]))
-
-    def predict_proba(self, x: pd.DataFrame) -> np.ndarray:
-        assert list(x.columns) == FEATURES
-        return np.array([[1 - self.p, self.p]] * len(x))
-
-
-@dataclass
-class FakeModes:
-    probs: dict[str, float] = field(default_factory=lambda: dict(OVERHEAT_MODES))
-
-    @property
-    def classes_(self) -> list[np.ndarray]:
-        return [np.array([0, 1]) for _ in MODE_LABELS]
-
-    def predict_proba(self, x: pd.DataFrame) -> list[np.ndarray]:
-        return [
-            np.array([[1 - self.probs[m], self.probs[m]]] * len(x)) for m in MODE_LABELS
-        ]
-
-
-def _bundle(binary: FakeBinary, modes: FakeModes) -> ModelBundle:
-    section = {"algorithm": "Fake", "features": FEATURES, "metrics": {}}
-    return ModelBundle(
-        version="test-fake",
-        binary=binary,
-        modes=modes,
-        threshold=0.19,
-        binary_features=FEATURES,
-        mode_features=FEATURES,
-        metadata={
-            "version": "test-fake",
-            "trained_at": "2026-12-06T10:00:00Z",
-            "binary": section,
-            "modes": section,
-        },
-    )
-
-
-@dataclass
-class Fakes:
-    binary: FakeBinary
-    modes: FakeModes
-
-    def set(self, p: float, modes: dict[str, float] | None = None) -> None:
-        self.binary.p = p
-        self.modes.probs = dict(modes or OVERHEAT_MODES)
-
-
-@pytest.fixture
-def fakes(client: TestClient) -> Iterator[Fakes]:
-    f = Fakes(FakeBinary(), FakeModes())
-    runtime = ModelRuntime(_bundle(f.binary, f.modes), Path("/fake"))
-    app.dependency_overrides[get_model_runtime] = lambda: runtime
-    yield f
-    app.dependency_overrides.pop(get_model_runtime, None)
-
-
-@pytest.fixture
-def machine(db: Session) -> Machine:
-    """CNC-02 of a freshly seeded fleet: criticality B, variant M."""
-    db.execute(
-        text("TRUNCATE action_catalog, customers, machines, technicians CASCADE")
-    )
-    seed(db)
-    m = db.scalars(select(Machine).where(Machine.code == "CNC-02")).one()
-    assert (m.criticality, m.quality_variant) == ("B", "M")
-    return m
-
-
-def _ingest(client: TestClient, machine_id: int, **values: Any) -> dict[str, Any]:
-    r = client.post(
-        f"/api/v1/machines/{machine_id}/readings", json={**OVERHEAT, **values}
-    )
-    assert r.status_code == 201, r.text
-    return r.json()
-
-
-def _count(db: Session, model: type) -> int:
-    return db.scalar(select(func.count()).select_from(model)) or 0
-
-
-def _recos(db: Session, machine: Machine) -> list[Recommendation]:
-    db.expire_all()
-    return list(
-        db.scalars(
-            select(Recommendation).where(Recommendation.machine_id == machine.id)
-        )
-    )
-
 
 # --- ingest ---
 
@@ -146,7 +48,7 @@ def _recos(db: Session, machine: Machine) -> list[Recommendation]:
 def test_overheating_reading_creates_prediction_and_recommendation(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
-    body = _ingest(client, machine.id)
+    body = ingest(client, machine.id)
 
     pred = body["prediction"]
     assert pred["failure_probability"] == pytest.approx(0.72)
@@ -169,8 +71,8 @@ def test_overheating_reading_creates_prediction_and_recommendation(
     assert reading is not None
     assert reading.quality_variant == "M"  # from the machine
     assert reading.source == "simulator"
-    assert _count(db, Prediction) == 1
-    assert len(_recos(db, machine)) == 1
+    assert count(db, Prediction) == 1
+    assert len(recos(db, machine)) == 1
     db.refresh(machine)
     assert machine.status == "warning"  # P2
 
@@ -178,7 +80,7 @@ def test_overheating_reading_creates_prediction_and_recommendation(
 def test_ingest_registers_the_bundle_as_the_active_model(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
-    _ingest(client, machine.id)
+    ingest(client, machine.id)
 
     active = db.scalars(select(MlModel).where(MlModel.is_active)).all()
     assert {(m.version, m.task) for m in active} == {
@@ -190,10 +92,10 @@ def test_ingest_registers_the_bundle_as_the_active_model(
 def test_a_repeated_need_updates_the_open_recommendation(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
-    _ingest(client, machine.id)
-    second = _ingest(client, machine.id)
+    ingest(client, machine.id)
+    second = ingest(client, machine.id)
 
-    [row] = _recos(db, machine)
+    [row] = recos(db, machine)
     assert row.prediction_id == second["prediction"]["id"]
     assert row.miss_count == 0
 
@@ -202,36 +104,36 @@ def test_a_higher_priority_escalates_a_lower_one_does_not(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
     fakes.set(0.6)
-    _ingest(client, machine.id)
-    [p2] = _recos(db, machine)
+    ingest(client, machine.id)
+    [p2] = recos(db, machine)
     p2_deadline = p2.deadline_at
 
     fakes.set(0.85)
-    _ingest(client, machine.id)
-    [p1] = _recos(db, machine)
+    ingest(client, machine.id)
+    [p1] = recos(db, machine)
     assert p1.priority == "P1"
     assert p1.deadline_at < p2_deadline
 
     fakes.set(0.6)
-    _ingest(client, machine.id)
-    [still] = _recos(db, machine)
+    ingest(client, machine.id)
+    [still] = recos(db, machine)
     assert (still.priority, still.deadline_at) == ("P1", p1.deadline_at)
 
 
 def test_a_proposed_recommendation_expires_after_three_misses(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
-    _ingest(client, machine.id)
+    ingest(client, machine.id)
     fakes.set(0.01, CALM_MODES)
 
     for misses in (1, 2):
-        _ingest(client, machine.id, tool_wear_min=20)
-        [row] = _recos(db, machine)
+        ingest(client, machine.id, tool_wear_min=20)
+        [row] = recos(db, machine)
         assert (row.status, row.miss_count) == ("proposed", misses)
 
-    body = _ingest(client, machine.id, tool_wear_min=20)
+    body = ingest(client, machine.id, tool_wear_min=20)
     assert body["recommendations"] == []
-    [row] = _recos(db, machine)
+    [row] = recos(db, machine)
     assert row.status == "expired"
     db.refresh(machine)
     assert machine.status == "ok"
@@ -240,16 +142,16 @@ def test_a_proposed_recommendation_expires_after_three_misses(
 def test_an_accepted_recommendation_is_never_changed(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
-    _ingest(client, machine.id)
-    [row] = _recos(db, machine)
+    ingest(client, machine.id)
+    [row] = recos(db, machine)
     row.status = "accepted"
     db.flush()
 
     fakes.set(0.01, CALM_MODES)
     for _ in range(4):
-        _ingest(client, machine.id, tool_wear_min=20)
+        ingest(client, machine.id, tool_wear_min=20)
 
-    [row] = _recos(db, machine)
+    [row] = recos(db, machine)
     assert (row.status, row.miss_count) == ("accepted", 0)
 
 
@@ -278,7 +180,7 @@ def test_without_a_model_prediction_endpoints_are_503(
     for r in (ingest, what_if):
         assert r.status_code == 503
         assert r.json()["detail"].startswith("No model is loaded")
-    assert _count(db, SensorReading) == 0
+    assert count(db, SensorReading) == 0
 
 
 # --- what-if ---
@@ -294,8 +196,8 @@ def test_what_if_stores_nothing(
     assert body["model_version"] == "test-fake"
     assert body["priority"] == "P2"  # default context: criticality B
     assert body["recommendations"][0]["factors"]["hourly_downtime_cost_eur"] == 150
-    assert _count(db, SensorReading) == 0
-    assert _count(db, Recommendation) == 0
+    assert count(db, SensorReading) == 0
+    assert count(db, Recommendation) == 0
 
 
 def test_what_if_uses_the_machine_context(
@@ -333,9 +235,7 @@ def test_what_if_without_a_need_has_no_priority(
 def test_series_return_the_latest_items_ascending(
     client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
-    ids = [
-        _ingest(client, machine.id, tool_wear_min=w)["reading_id"] for w in (1, 2, 3)
-    ]
+    ids = [ingest(client, machine.id, tool_wear_min=w)["reading_id"] for w in (1, 2, 3)]
 
     readings = client.get(f"/api/v1/machines/{machine.id}/readings?limit=2").json()
     preds = client.get(f"/api/v1/machines/{machine.id}/predictions?limit=2").json()
@@ -387,7 +287,7 @@ def _real_runtime(n_estimators: int, max_depth: int) -> ModelRuntime:
         cv=StratifiedKFold(3, shuffle=True, random_state=42),
     ).fit(x, y)
     bundle = replace(
-        _bundle(FakeBinary(), FakeModes()),
+        fake_bundle(FakeBinary(), FakeModes()),
         binary=model,
         threshold=0.5,
         explainer=build_explainer(model, FEATURES),
@@ -473,8 +373,8 @@ def test_predict_without_positive_factors_returns_null(
 def test_ingest_stores_top_factors_above_the_threshold_only(
     db: Session, client: TestClient, real_forest: ModelRuntime, machine: Machine
 ) -> None:
-    hot = _ingest(client, machine.id)["prediction"]
-    calm = _ingest(client, machine.id, **CALM)["prediction"]
+    hot = ingest(client, machine.id)["prediction"]
+    calm = ingest(client, machine.id, **CALM)["prediction"]
 
     _check_factors(hot["top_factors"], OVERHEAT)
     assert calm["top_factors"] is None
@@ -510,7 +410,7 @@ def test_the_explainer_is_not_rebuilt_per_request(
     monkeypatch.setattr(explain, "build_explainer", lambda *a, **k: built.append(1))
     for _ in range(2):
         client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
-        _ingest(client, machine.id)
+        ingest(client, machine.id)
 
     assert built == []
     assert real_forest.bundle.explainer is explainer
