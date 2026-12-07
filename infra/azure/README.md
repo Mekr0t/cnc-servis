@@ -28,7 +28,7 @@ python scripts/smoke_test.py --api https://<web host>/api/v1
 
 ## Good to know
 
-- **Region:** our subscription only allows Germany West Central, Switzerland North, Denmark East, Belgium Central and Norway East. The default is `germanywestcentral`. Another one: `AZURE_LOCATION=norwayeast bash infra/azure/deploy.sh up`.
+- **Region:** our subscription only allows Germany West Central, Switzerland North, Denmark East, Belgium Central and Norway East. Of these, Germany West Central and Norway East offer it no PostgreSQL ("The location is restricted") and Denmark East no Container Apps. The default is `switzerlandnorth`. Another one: `AZURE_LOCATION=belgiumcentral bash infra/azure/deploy.sh up`.
 - **Images are built locally**, not by ACR Tasks, which student subscriptions usually cannot use.
 - **The model is part of the api image.** After retraining, commit the artifacts and run `up` again.
 - **Database password:** the script generates it and stores it only as a secret of the `api` app. Nobody needs to know it.

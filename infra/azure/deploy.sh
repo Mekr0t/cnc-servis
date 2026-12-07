@@ -16,8 +16,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 RG=rg-cnc-servis
 TAG=project=cnc-servis
-# Azure for Students allows only a few regions (a policy of the subscription).
-LOCATION=${AZURE_LOCATION:-germanywestcentral}
+# Azure for Students allows only a few regions (a policy of the subscription), and
+# not all of them accept a new PostgreSQL server; see README.md.
+LOCATION=${AZURE_LOCATION:-switzerlandnorth}
 ENVIRONMENT=cae-cnc-servis
 IDENTITY=id-cnc-servis
 DB_NAME=cnc
@@ -57,7 +58,7 @@ Subscription   $(azq account show --query name)
 Resource group $RG ($LOCATION), exists: $(azq group exists -n $RG)
 
 Created by 'up'                                    Approx. cost (USD, list prices)
-  PostgreSQL  $PG, B1ms, 32 GB   0.62/day (storage alone 0.14 when stopped)
+  PostgreSQL  $PG, B1ms, 32 GB   0.67/day (storage alone 0.14 when stopped)
   Registry    $ACR, Basic             0.17/day
   Container Apps environment, no Log Analytics      0
   api         0.5 vCPU, 1 GiB, 1 replica            0.40-1.30/day
