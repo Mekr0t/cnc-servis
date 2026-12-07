@@ -60,7 +60,7 @@ export const router = createBrowserRouter([{
   element: <SessionBoundary />,
   children: [
     {
-      element: <AppLayout sections={[]} />,
+      element: <AppLayout sections={[]} showAssistant={false} />,
       children: [{
         path: '/login',
         lazy: async () => ({ Component: (await import('./components/login-page')).LoginPage }),

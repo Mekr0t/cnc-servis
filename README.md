@@ -16,9 +16,23 @@ docker compose up --build
 - Application: <http://localhost:8080>
 - API documentation (Swagger): <http://localhost:8000/docs>
 
+Only Docker (with Compose v2) is needed. The first build takes a few minutes. To check that the whole demo works, run the end-to-end smoke test once the stack is up (≈ 1 min; it accepts and completes one recommendation, so it changes the demo data):
+
+```bash
+docker compose cp scripts/smoke_test.py api:/tmp/smoke_test.py
+docker compose exec api python /tmp/smoke_test.py
+```
+
 Development mode and other commands are in [`CLAUDE.md`](CLAUDE.md#commands).
 
 ## Deployment
+
+The hosted demo on Azure:
+
+- Application: <https://web.proudplant-ebd56e90.germanywestcentral.azurecontainerapps.io>
+- API documentation (Swagger): <https://api.proudplant-ebd56e90.germanywestcentral.azurecontainerapps.io/docs>
+
+It is stopped between demos to save credit, so the links may not respond. How to start it: [`infra/azure/README.md`](infra/azure/README.md).
 
 Locally the system runs with Docker Compose (see above). The hosted deployment runs the same images on Azure Container Apps with Azure Database for PostgreSQL, as described in [ADR 0004](docs/adr/0004-azure-deployment.md) and [`docs/SPEC.md`](docs/SPEC.md) §8.1.
 

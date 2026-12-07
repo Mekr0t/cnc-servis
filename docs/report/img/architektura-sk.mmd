@@ -1,0 +1,13 @@
+flowchart TB
+    simulator["Simulátor CNC"] -->|"meranie stroja"| api
+    web["Dispečer · React"] <-->|"požiadavka a odpoveď cez nginx"| api
+
+    subgraph backend["Backend · FastAPI"]
+        api["REST API a servisná vrstva"]
+        api -->|"meranie"| model["ML: príznaky a predikcia"]
+        model -->|"pravdepodobnosti porúch"| engine["Výber a ocenenie zásahov"]
+        engine -->|"zoradené odporúčania"| api
+    end
+
+    trainer["Tréning na dátach AI4I"] -.->|"model a prah pri štarte API"| model
+    api <-->|"merania, odporúčania a príkazy"| db[("PostgreSQL")]

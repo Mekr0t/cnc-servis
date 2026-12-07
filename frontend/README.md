@@ -7,7 +7,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. Vite's default development mode uses sample data and can run by itself. The Fleet overview changes the status of CNC-03 on the five-second refresh cycle. To connect to FastAPI on port 8000, use `npm run dev -- --mode live`. The built app always uses the live API.
+Open <http://localhost:5173>. Vite's default development mode uses sample data and can run by itself. Changes made to a sample machine's scenario are reflected in its detail and in Fleet overview on the five-second refresh cycle. To connect to FastAPI on port 8000, use `npm run dev -- --mode live`. The built app always uses the live API.
 
 Run `npm run gen:api` with FastAPI running to regenerate TypeScript types from `/openapi.json`. With the backend OpenAPI snapshot in the checkout, `npm run gen:api:snapshot` regenerates the same types without starting FastAPI.
 

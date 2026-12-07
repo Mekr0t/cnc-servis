@@ -8,6 +8,10 @@ x-backend-env: &backend-env
   REPORTS_DIR: ${REPORTS_DIR:-/reports}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
   LOG_LEVEL: ${LOG_LEVEL:-info}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+  ASSISTANT_TIMEOUT_S: ${ASSISTANT_TIMEOUT_S:-20}
+  ASSISTANT_REASONING_EFFORT: ${ASSISTANT_REASONING_EFFORT-low}
   # entrypoint.sh: alembic upgrade head + seed before the command
   RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
 
@@ -52,10 +56,8 @@ services:
       retries: 12
       start_period: 20s
 
-  # Behind the "sim" profile until the runner exists (ARCH-08, #22); then the profile goes.
-  #   docker compose --profile sim up
+  # External REST client (SPEC §6): posts one reading per machine every SIM_TICK_SECONDS.
   simulator:
-    profiles: ["sim"]
     build:
       context: .  # root context, same as api
       dockerfile: backend/Dockerfile
@@ -68,6 +70,8 @@ services:
       SIM_TICK_SECONDS: ${SIM_TICK_SECONDS:-5}
       SIM_WEAR_SCALE: ${SIM_WEAR_SCALE:-0.2}
       SIM_FAILURES: ${SIM_FAILURES:-false}
+      SIM_FAILURE_AFTER_CYCLES: ${SIM_FAILURE_AFTER_CYCLES:-24}
+      SIM_REFRESH_CYCLES: ${SIM_REFRESH_CYCLES:-1}
     depends_on:
       api:
         condition: service_healthy

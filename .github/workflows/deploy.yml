@@ -1,0 +1,73 @@
+# Deploys to Azure (ADR 0004, infra/azure/README.md): by hand, and after every
+# push to main that passed CI. A stopped deployment is never started from here,
+# so that a merge cannot spend the credit unnoticed.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      smoke_test:
+        description: Run the demo scenario afterwards (changes the demo data)
+        type: boolean
+        default: true
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # Azure login with OIDC, without a stored password
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # `push` also excludes pull requests from a fork whose branch is called main.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - id: azure
+        name: Check that the deployment is running
+        run: |
+          echo "web=$(az containerapp show -g rg-cnc-servis -n web --query properties.configuration.ingress.fqdn -o tsv)" >> "$GITHUB_OUTPUT"
+          state=$(az postgres flexible-server list -g rg-cnc-servis --query "[0].state" -o tsv)
+          if [ "$state" = Ready ]; then
+            echo "running=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "::error::The database is $state. Start it first: bash infra/azure/deploy.sh start"
+            exit 1
+          else
+            echo "::notice::Not deployed: the database is $state."
+          fi
+      - if: steps.azure.outputs.running == 'true'
+        name: Build, push and deploy
+        run: bash infra/azure/deploy.sh release
+      - if: steps.azure.outputs.running == 'true' && inputs.smoke_test
+        name: Demo scenario
+        env:
+          WEB: ${{ steps.azure.outputs.web }}
+          # With sign-in (ARCH-14): the password of the account smoke.
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: |
+          if [ -n "$SMOKE_PASSWORD" ]; then
+            SIMULATOR_TOKEN=$(az containerapp secret show -g rg-cnc-servis -n api --secret-name simulator-token --query value -o tsv)
+            echo "::add-mask::$SIMULATOR_TOKEN"
+            export SIMULATOR_TOKEN
+            set -- --user smoke
+          fi
+          python3 scripts/smoke_test.py --api "https://$WEB/api/v1" "$@"
