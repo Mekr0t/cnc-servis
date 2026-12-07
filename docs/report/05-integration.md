@@ -262,7 +262,7 @@ Completing the work order closes the loop:
 1. The recommendation becomes `done`.
 2. The machine's scenario returns to `normal`.
 3. A tool replacement increments `tool_change_seq`.
-4. The machine's other proposed recommendations expire.
+4. The machine's proposed recommendations expire, unless they are more urgent than the work order.
 
 The simulator sees the change on its next `GET /machines`. It resets the tool wear when `tool_change_seq` grows and removes the fault when the scenario is `normal`. The next readings are healthy and the machine is shown as `ok`. The whole demonstration therefore runs through the API, with no manual change in the database.
 
