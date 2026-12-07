@@ -175,6 +175,8 @@ github() {
   grant "$principal" Reader "$rg_id"
   grant "$principal" "Container Apps Contributor" "$rg_id"
   grant "$principal" AcrPush "$(azq acr show -g $RG -n "$ACR" --query id)"
+  # The apps pull images as $IDENTITY; updating them requires the right to assign it.
+  grant "$principal" "Managed Identity Operator" "$(azq identity show -g $RG -n $IDENTITY --query id)"
 
   log "GitHub secrets"
   azq identity show -g $RG -n $GITHUB_IDENTITY --query clientId | gh secret set AZURE_CLIENT_ID -R $GITHUB_REPO
