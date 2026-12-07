@@ -35,7 +35,8 @@ class EngineConfig:
     tool_life_limit_min: int = TOOL_LIFE_LIMIT_MIN
     max_recommendations: int = 3
     # Predictions without the need after which a proposed recommendation expires.
-    expire_after_misses: int = 3
+    # 36 misses = about 3 minutes at the simulator's 5 s tick (15 s with 3).
+    expire_after_misses: int = 36
 
     # Priority rules (SPEC §5.4, step 2).
     p1_probability: float = 0.8

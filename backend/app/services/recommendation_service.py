@@ -49,7 +49,6 @@ def _is_higher(new: str, old: str) -> bool:
 
 def _apply(row: Recommendation, rec: EngineRecommendation, pred: Prediction) -> None:
     row.prediction_id = pred.id
-    row.is_primary = rec.is_primary
     row.risk_eur = rec.risk_eur
     row.action_cost_eur = rec.action_cost_eur
     row.net_benefit_eur = rec.net_benefit_eur
@@ -69,10 +68,13 @@ def persist(
     updated recommendations.
 
     At most one open recommendation per (machine, action): a proposed one is
-    updated (a higher priority escalates it, a lower one keeps the priority and
-    deadline), an accepted one is never changed automatically. Proposed
-    recommendations that were not recommended again count a miss and expire
-    after ``cfg.expire_after_misses``.
+    updated (a higher priority escalates it and takes the new evidence; a lower
+    one keeps the priority, deadline and evidence and only resets the misses),
+    an accepted one is never changed automatically. Proposed recommendations
+    that were not recommended again count a miss and expire after
+    ``cfg.expire_after_misses``. For a non-empty engine output exactly one
+    proposed row of the machine is primary: the highest-ranked recommendation
+    that is stored as proposed this round.
     """
     open_rows = {
         row.action_code: row
@@ -84,6 +86,7 @@ def persist(
         )
     }
     touched: list[Recommendation] = []
+    stored: dict[str, Recommendation] = {}
     for rec in recommendations:
         row = open_rows.get(rec.action_code)
         if row is None:
@@ -93,17 +96,25 @@ def persist(
                 priority=rec.priority,
                 deadline_at=rec.deadline_at,
                 status=RecommendationStatus.proposed,
+                is_primary=False,
             )
             _apply(row, rec, pred)
             db.add(row)
+            open_rows[rec.action_code] = row
         elif row.status == RecommendationStatus.proposed:
-            _apply(row, rec, pred)
-            if _is_higher(rec.priority, row.priority):
-                row.priority = rec.priority
-                row.deadline_at = rec.deadline_at
+            if _is_higher(row.priority, rec.priority):
+                # Lower priority than stored: keep priority, deadline and the
+                # evidence that justifies them; the need is only confirmed.
+                row.miss_count = 0
+            else:
+                _apply(row, rec, pred)
+                if _is_higher(rec.priority, row.priority):
+                    row.priority = rec.priority
+                    row.deadline_at = rec.deadline_at
         else:
             continue
         touched.append(row)
+        stored[rec.action_code] = row
 
     recommended = {rec.action_code for rec in recommendations}
     for code, row in open_rows.items():
@@ -112,6 +123,19 @@ def persist(
         row.miss_count += 1
         if row.miss_count >= cfg.expire_after_misses:
             row.status = RecommendationStatus.expired
+
+    if recommendations:
+        primary = next(
+            (
+                stored[rec.action_code]
+                for rec in recommendations
+                if rec.action_code in stored
+            ),
+            None,
+        )
+        for row in open_rows.values():
+            if row.status == RecommendationStatus.proposed:
+                row.is_primary = row is primary
     db.flush()
     return touched
 

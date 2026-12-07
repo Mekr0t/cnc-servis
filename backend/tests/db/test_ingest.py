@@ -10,6 +10,7 @@ import statistics
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,9 @@ from app.ml.explain import Explainer, build_explainer
 from app.ml.features import FEATURES, build_features
 from app.models import Machine, MlModel, Prediction, Recommendation, SensorReading
 from app.services.model_service import ModelRuntime
+from app.services.prescriptive.config import DEFAULT_CONFIG
+from app.services.prescriptive.engine import EngineRecommendation
+from app.services.recommendation_service import persist
 
 # --- ingest ---
 
@@ -126,13 +130,14 @@ def test_a_higher_priority_escalates_a_lower_one_does_not(
     assert (still.priority, still.deadline_at) == ("P1", p1.deadline_at)
 
 
-def test_a_proposed_recommendation_expires_after_three_misses(
+def test_a_proposed_recommendation_expires_after_the_configured_misses(
     db: Session, client: TestClient, fakes: Fakes, machine: Machine
 ) -> None:
+    limit = DEFAULT_CONFIG.expire_after_misses
     ingest(client, machine.id)
     fakes.set(0.01, CALM_MODES)
 
-    for misses in (1, 2):
+    for misses in range(1, limit):
         ingest(client, machine.id, tool_wear_min=20)
         row = reco_of(db, machine)
         assert (row.status, row.miss_count) == ("proposed", misses)
@@ -142,6 +147,111 @@ def test_a_proposed_recommendation_expires_after_three_misses(
     assert {r.status for r in recos(db, machine)} == {"expired"}
     db.refresh(machine)
     assert machine.status == "ok"
+
+
+# --- persist: primary invariant and evidence (direct service calls) ---
+
+DEADLINE = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+
+
+def _rec(code: str, priority: str, text: str) -> EngineRecommendation:
+    return EngineRecommendation(
+        action_code=code,
+        action_name=code,
+        is_primary=False,  # the service decides; the engine flag is not trusted
+        priority=priority,
+        risk_eur=100.0,
+        action_cost_eur=10.0,
+        net_benefit_eur=90.0,
+        deadline_at=DEADLINE + timedelta(hours=int(priority[1:])),
+        rationale=text,
+        factors={"text": text},
+    )
+
+
+def _primaries(db: Session, machine: Machine) -> list[str]:
+    return sorted(
+        r.action_code
+        for r in recos(db, machine)
+        if r.status == "proposed" and r.is_primary
+    )
+
+
+def _seed_rows(db: Session, client: TestClient, machine: Machine) -> Prediction:
+    """S2 creates SPEED_ADJUST (primary) and COOLING_SERVICE, both P2."""
+    ingest(client, machine.id)
+    return db.scalars(select(Prediction)).one()
+
+
+def test_an_older_primary_loses_the_flag_when_not_recommended(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    pred = _seed_rows(db, client, machine)
+    assert _primaries(db, machine) == ["SPEED_ADJUST"]
+
+    persist(db, machine, pred, [_rec("COOLING_SERVICE", "P2", "cool")])
+
+    assert _primaries(db, machine) == ["COOLING_SERVICE"]
+    old = reco_of(db, machine, "SPEED_ADJUST")
+    assert (old.status, old.miss_count, old.is_primary) == ("proposed", 1, False)
+
+
+def test_the_next_proposed_action_is_primary_when_the_top_one_is_accepted(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    pred = _seed_rows(db, client, machine)
+    top = reco_of(db, machine, "SPEED_ADJUST")
+    top.status = "accepted"
+    db.flush()
+
+    persist(
+        db,
+        machine,
+        pred,
+        [_rec("SPEED_ADJUST", "P2", "a"), _rec("COOLING_SERVICE", "P2", "b")],
+    )
+
+    assert _primaries(db, machine) == ["COOLING_SERVICE"]
+    top = reco_of(db, machine, "SPEED_ADJUST")
+    assert (top.status, top.is_primary, top.miss_count) == ("accepted", True, 0)
+
+
+def test_a_lower_priority_keeps_the_evidence_a_higher_one_replaces_it(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    pred = _seed_rows(db, client, machine)
+    p2 = reco_of(db, machine, "COOLING_SERVICE")
+    p2_deadline, p2_rationale, p2_factors = p2.deadline_at, p2.rationale, p2.factors
+    p2.miss_count = 5
+    db.flush()
+
+    persist(db, machine, pred, [_rec("COOLING_SERVICE", "P3", "weak")])
+    kept = reco_of(db, machine, "COOLING_SERVICE")
+    assert (kept.priority, kept.deadline_at) == ("P2", p2_deadline)
+    assert (kept.rationale, kept.factors) == (p2_rationale, p2_factors)
+    assert kept.miss_count == 0
+    assert _primaries(db, machine) == ["COOLING_SERVICE"]
+
+    persist(db, machine, pred, [_rec("COOLING_SERVICE", "P1", "strong")])
+    up = reco_of(db, machine, "COOLING_SERVICE")
+    assert (up.priority, up.rationale, up.factors) == (
+        "P1",
+        "strong",
+        {"text": "strong"},
+    )
+    assert up.deadline_at == DEADLINE + timedelta(hours=1)
+
+
+def test_an_empty_round_keeps_the_primary_flags(
+    db: Session, client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    pred = _seed_rows(db, client, machine)
+    before = _primaries(db, machine)
+
+    persist(db, machine, pred, [])
+
+    assert _primaries(db, machine) == before == ["SPEED_ADJUST"]
+    assert {r.miss_count for r in recos(db, machine)} == {1}
 
 
 def test_an_accepted_recommendation_is_never_changed(
