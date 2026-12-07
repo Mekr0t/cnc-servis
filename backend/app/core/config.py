@@ -1,4 +1,4 @@
-"""Application settings from environment variables (SPEC Â§8)."""
+"""Application settings from environment variables (SPEC §8)."""
 
 from __future__ import annotations
 
