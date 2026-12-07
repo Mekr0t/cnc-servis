@@ -19,7 +19,7 @@ TAG=project=cnc-servis
 # Azure for Students allows only a few regions (a policy of the subscription), and
 # not all of them accept a new PostgreSQL server; see README.md.
 LOCATION=${AZURE_LOCATION:-germanywestcentral}
-DB_LOCATION=${AZURE_DB_LOCATION:-belgiumcentral}
+DB_LOCATION=${AZURE_DB_LOCATION:-denmarkeast}
 ENVIRONMENT=cae-cnc-servis
 IDENTITY=id-cnc-servis
 DB_NAME=cnc

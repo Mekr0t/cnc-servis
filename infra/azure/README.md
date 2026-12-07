@@ -28,7 +28,7 @@ python scripts/smoke_test.py --api https://<web host>/api/v1
 
 ## Good to know
 
-- **Region:** our subscription only allows Germany West Central, Switzerland North, Denmark East, Belgium Central and Norway East. Of these, Germany West Central and Norway East offer it no PostgreSQL ("The location is restricted") and Denmark East no Container Apps. The default is `switzerlandnorth`. Another one: `AZURE_LOCATION=belgiumcentral bash infra/azure/deploy.sh up`.
+- **Region:** our subscription only allows Germany West Central, Switzerland North, Denmark East, Belgium Central and Norway East. No single one of them gave us everything: on 7 Dec 2026 only Denmark East could create the small PostgreSQL server, and Denmark East has no Container Apps. So the apps are in Germany West Central and the database in Denmark East. For the first `up` in other regions, set `AZURE_LOCATION` and `AZURE_DB_LOCATION`. The region is part of the database server name, so set the same values for every later command.
 - **Images are built locally**, not by ACR Tasks, which student subscriptions usually cannot use.
 - **The model is part of the api image.** After retraining, commit the artifacts and run `up` again.
 - **Database password:** the script generates it and stores it only as a secret of the `api` app. Nobody needs to know it.
@@ -42,5 +42,6 @@ python scripts/smoke_test.py --api https://<web host>/api/v1
 |---|---|
 | `up` stopped half-way | Run it again, it continues where it stopped |
 | `RequestDisallowedByAzure` or `...ByPolicy` | The region is not allowed, see above |
+| `location is restricted`, `SkuNotAvailable` or `RegionalAllocationFailed` for PostgreSQL | The region does not offer this server to us now, try another `AZURE_DB_LOCATION` |
 | The app is not healthy | `az containerapp logs show -g rg-cnc-servis -n api --tail 100` |
 | Pulling the image is unauthorized | The new role is not effective yet, wait a minute and run `up` again |
