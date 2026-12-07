@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    assistant,
     catalog,
     health,
     insights,
@@ -21,5 +22,6 @@ for module in (
     work_orders,
     catalog,
     insights,
+    assistant,
 ):
     api_router.include_router(module.router)
