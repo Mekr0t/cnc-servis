@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 BINARY_FILE = "model_binary.joblib"
 MODES_FILE = "model_modes.joblib"
+RUL_FILE = "model_rul.joblib"  # optional (AI-11)
 METADATA_FILE = "metadata.json"
 
 
@@ -41,6 +42,10 @@ class ModelBundle:
     # SHAP explainer of the binary model, built once at load (SPEC 4.6); None if
     # it could not be built, then top_factors stay null.
     explainer: Any | None = None
+    # Remaining tool life regressor (AI-11); None if the artifact is absent, then
+    # the API returns tool_life_remaining_pred_min = null.
+    rul: Any | None = None
+    rul_features: list[str] | None = None
 
 
 def _require(meta: dict[str, Any], path: str) -> Any:
@@ -130,6 +135,28 @@ def _build_explainer(model: Any, features: list[str]) -> Any | None:
         return None
 
 
+def _load_rul(
+    model_dir: Path, meta: dict[str, Any]
+) -> tuple[Any | None, list[str] | None]:
+    """The optional RUL regressor; any problem means "no RUL model", never an error."""
+    path = model_dir / RUL_FILE
+    section = meta.get("rul")
+    if not path.is_file() or not isinstance(section, dict):
+        return None, None
+    features = section.get("features")
+    try:
+        if not isinstance(features, list) or not features:
+            raise ValueError("rul.features must be a non-empty list")
+        model = _load_model(path)
+        _check_model_features(model, features, "rul")
+    except ValueError:
+        logger.warning(
+            "RUL model not used: tool_life_remaining_pred_min off", exc_info=True
+        )
+        return None, None
+    return model, [str(f) for f in features]
+
+
 def load_model_bundle(model_dir: Path) -> ModelBundle:
     """Load both models and metadata.json from ``model_dir`` and validate them."""
     model_dir = Path(model_dir)
@@ -158,7 +185,10 @@ def load_model_bundle(model_dir: Path) -> ModelBundle:
     modes = _load_model(paths[MODES_FILE])
     _check_model_features(binary, meta["binary"]["features"], "binary")
     _check_model_features(modes, meta["modes"]["features"], "modes")
+    rul, rul_features = _load_rul(model_dir, meta)
     return ModelBundle(
+        rul=rul,
+        rul_features=rul_features,
         explainer=_build_explainer(binary, list(meta["binary"]["features"])),
         version=meta["version"],
         binary=binary,

@@ -1906,6 +1906,127 @@
     }
   },
   "random_state": 42,
+  "rul": {
+    "conclusion": "Winner random_forest by CV MAE. Against the typical-replacement baseline: CV MAE 8.6 vs 8.3 min (not lower than the baseline), test MAE 7.2 vs 6.7 min. Against the rule max(0, 200 - wear): CV MAE 8.6 vs 15.6 min (lower than the baseline), test MAE 7.2 vs 14.0 min.",
+    "data": {
+      "censored_rows_excluded": 11,
+      "censored_segments_excluded": 1,
+      "end_wear_max_min": 253.0,
+      "end_wear_median_min": 215.0,
+      "end_wear_q1_min": 207.5,
+      "end_wear_q3_min": 221.5,
+      "rows_total": 10000,
+      "rows_used": 9989,
+      "segments_total": 120,
+      "segments_used": 119,
+      "test_rows": 1998,
+      "test_segments": 24,
+      "train_rows": 7991,
+      "train_segments": 95
+    },
+    "features": [
+      "variant_code",
+      "air_temp_k",
+      "process_temp_k",
+      "rotational_speed_rpm",
+      "torque_nm",
+      "tool_wear_min",
+      "delta_t_k",
+      "power_w",
+      "strain_min_nm"
+    ],
+    "models": {
+      "dummy_median": {
+        "cv": {
+          "mae_mean": 55.1065,
+          "mae_std": 0.2685,
+          "rmse_mean": 63.7666,
+          "rmse_std": 0.3568
+        },
+        "description": "DummyRegressor(strategy='median')",
+        "test": {
+          "mae": 54.514,
+          "rmse": 63.0221
+        }
+      },
+      "random_forest": {
+        "cv": {
+          "mae_mean": 8.6367,
+          "mae_std": 0.6602,
+          "rmse_mean": 10.9725,
+          "rmse_std": 1.1221
+        },
+        "description": "random_forest, grid searched",
+        "params": {
+          "max_depth": 6,
+          "min_samples_leaf": 20,
+          "n_estimators": 100
+        },
+        "test": {
+          "mae": 7.1732,
+          "rmse": 8.2625
+        }
+      },
+      "rule_limit": {
+        "cv": {
+          "mae_mean": 15.5999,
+          "mae_std": 0.7521,
+          "rmse_mean": 18.9521,
+          "rmse_std": 1.2058
+        },
+        "description": "max(0, 200 - tool wear), the rule-based tool life (TOOL_LIFE_LIMIT_MIN)",
+        "test": {
+          "mae": 14.0305,
+          "rmse": 16.2396
+        }
+      },
+      "typical_replacement": {
+        "cv": {
+          "mae_mean": 8.2935,
+          "mae_std": 0.8761,
+          "rmse_mean": 10.941,
+          "rmse_std": 1.2354
+        },
+        "description": "max(0, median end-of-segment wear of the training segments - tool wear)",
+        "test": {
+          "mae": 6.7397,
+          "rmse": 8.0882
+        }
+      },
+      "xgboost": {
+        "cv": {
+          "mae_mean": 8.7723,
+          "mae_std": 0.631,
+          "rmse_mean": 11.1279,
+          "rmse_std": 1.0861
+        },
+        "description": "xgboost, grid searched",
+        "params": {
+          "learning_rate": 0.05,
+          "max_depth": 2,
+          "n_estimators": 100
+        },
+        "test": {
+          "mae": 7.2748,
+          "rmse": 8.4319
+        }
+      }
+    },
+    "random_state": 42,
+    "segments": "tool segments from the row order of the cleaned data (= UDI order): a row whose tool wear is lower than the previous row's starts a new segment; the last segment is censored and excluded",
+    "selection_rule": "lowest mean cross-validated MAE over the GroupKFold folds of the training segments (the grid is searched on the same folds, so the CV figure of the learned models is slightly optimistic); the test hold-out is only reported",
+    "split": "GroupShuffleSplit(test_size=0.2, random_state=42) by tool segment; GroupKFold(5) by tool segment on the training part",
+    "target": "rul_min = tool wear at the last row of the row's segment - current tool wear",
+    "unit": "min of tool use",
+    "winner": {
+      "name": "random_forest",
+      "params": {
+        "max_depth": 6,
+        "min_samples_leaf": 20,
+        "n_estimators": 100
+      }
+    }
+  },
   "threshold": {
     "brier": {
       "oof_calibrated": 0.0077,

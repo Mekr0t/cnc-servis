@@ -75,13 +75,20 @@ class ModeProbabilities(BaseModel):
 
 
 class Derived(BaseModel):
-    """Derived values of a reading (app.ml.features.derive), unrounded."""
+    """Derived values of a reading (features.derive) and the learned tool life."""
 
     delta_t_k: float
     power_w: float
     strain_min_nm: float
     tool_life_remaining_min: float = Field(
         description="TOOL_LIFE_LIMIT_MIN - tool wear; negative past the limit"
+    )
+    tool_life_remaining_pred_min: float | None = Field(
+        default=None,
+        ge=0,
+        description="learned estimate of the remaining tool life in minutes of "
+        "tool use (rounded to 0.1); null when no RUL model is loaded or for "
+        "predictions stored before it existed",
     )
 
 

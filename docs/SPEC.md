@@ -57,7 +57,7 @@ Migrations only through Alembic. Every table has `id` (PK) and `created_at times
 | `machines` | `customer_id` FK, `code` unique, upper case, up to 32 characters (e.g. `CNC-03`), `name`, `model`, `criticality` enum `A/B/C`, `hourly_downtime_cost_eur` numeric, `quality_variant` enum `L/M/H`, `status` enum, `sim_scenario` enum, `tool_change_seq` int default 0, `installed_at` date null, `archived_at` timestamptz null | `status`: `ok`, `attention`, `warning`, `critical`, `maintenance`, `offline`. `sim_scenario`: `normal`, `overheat`, `overload`, `power`, `wear`. `archived_at` is set when the machine is archived (§3, "Machine records"); the history stays |
 | `sensor_readings` | `machine_id` FK, `ts`, `quality_variant`, `air_temp_k`, `process_temp_k`, `rotational_speed_rpm` int, `torque_nm`, `tool_wear_min` int, `source` enum `simulator/manual/import` | Index `(machine_id, ts)` (scanned backwards for the latest). `id` is `bigint`. `quality_variant` is copied from the machine at ingest |
 | `ml_models` | `version`, `task` enum `binary/modes`, `algorithm`, `features` jsonb, `threshold` null, `metrics` jsonb, `artifact_path`, `trained_at`, `is_active` bool | Unique `(version, task)`: one export bundle registers a binary and a modes model with the same `version`. Partial unique index: at most 1 active model per `task` |
-| `predictions` | `reading_id` FK unique (on delete cascade), `machine_id` FK, `model_id` FK, `ts`, `failure_probability`, `is_failure_predicted` bool, `mode_probabilities` jsonb, `derived` jsonb, `top_factors` jsonb null | `derived` = ΔT, power, strain, remaining tool life. `model_id` = the binary model (the modes model has the same `version`). `ts` = the reading's `ts`, index `(machine_id, ts)`. `id` is `bigint` |
+| `predictions` | `reading_id` FK unique (on delete cascade), `machine_id` FK, `model_id` FK, `ts`, `failure_probability`, `is_failure_predicted` bool, `mode_probabilities` jsonb, `derived` jsonb, `top_factors` jsonb null | `derived` = ΔT, power, strain, remaining tool life (rule) and, if the RUL model is loaded, `tool_life_remaining_pred_min` (learned, ≥ 0, 0.1 min). `model_id` = the binary model (the modes model has the same `version`). `ts` = the reading's `ts`, index `(machine_id, ts)`. `id` is `bigint` |
 | `action_catalog` | `code` PK, `name`, `action_type` enum, `description`, `parts_cost_eur`, `labor_hours`, `downtime_hours`, `productivity_loss_hours`, `effectiveness` jsonb, `applicability` jsonb, `active` bool | Seeded from §5.2. `action_type`: `immediate`, `preventive`, `parameter`, `planning`, `monitoring`. `applicability` keys: `priority`, `tool_wear_min_gte`, `torque_nm_gte`, `fallback` (`{}` = always), documented in `backend/app/seed/data.py` |
 | `recommendations` | `prediction_id` FK, `machine_id` FK, `action_code` FK, `priority` enum `P1–P4`, `risk_eur`, `action_cost_eur`, `net_benefit_eur`, `deadline_at`, `rationale` text, `factors` jsonb, `is_primary` bool, `status` enum, `miss_count` int default 0, `decided_at` null, `decision_note` null, `updated_at` | `status`: `proposed`, `accepted`, `rejected`, `expired`, `done`. At most 1 open (`proposed`/`accepted`) per (machine, action) pair |
 | `technicians` | `name`, `specialization`, `email`, `active` | |
@@ -164,7 +164,7 @@ Response (probability values are illustrative):
   "threshold": 0.30,
   "is_failure_predicted": true,
   "mode_probabilities": {"TWF": 0.02, "HDF": 0.68, "PWF": 0.03, "OSF": 0.05},
-  "derived": {"delta_t_k": 8.3, "power_w": 7175, "strain_min_nm": 7322, "tool_life_remaining_min": 60},
+  "derived": {"delta_t_k": 8.3, "power_w": 7175, "strain_min_nm": 7322, "tool_life_remaining_min": 60, "tool_life_remaining_pred_min": 57.4},
   "top_factors": [
     {"feature": "delta_t_k", "value": 8.3, "contribution": 0.31},
     {"feature": "rotational_speed_rpm", "value": 1310, "contribution": 0.22},
@@ -188,6 +188,8 @@ Response (probability values are illustrative):
 }
 ```
 
+`derived.tool_life_remaining_pred_min` (float >= 0, 0.1 min, or `null`) is the learned remaining tool life (§4.3, AI-11). It is `null` when `model_rul.joblib` is not loaded and for predictions stored before the model existed. The rule-based `tool_life_remaining_min` stays and is the only one the prescriptive engine uses.
+
 ### Example: `GET /api/v1/machines/{id}/predictions` item
 
 One item per stored prediction. `ts` is the timestamp of the reading, `model_version` and `threshold` come from the model that made the prediction (`ml_models`), so old points keep the threshold they were judged by after a retrain.
@@ -202,7 +204,7 @@ One item per stored prediction. `ts` is the timestamp of the reading, `model_ver
   "threshold": 0.30,
   "is_failure_predicted": true,
   "mode_probabilities": {"TWF": 0.02, "HDF": 0.68, "PWF": 0.03, "OSF": 0.05},
-  "derived": {"delta_t_k": 8.3, "power_w": 7175, "strain_min_nm": 7322, "tool_life_remaining_min": 60},
+  "derived": {"delta_t_k": 8.3, "power_w": 7175, "strain_min_nm": 7322, "tool_life_remaining_min": 60, "tool_life_remaining_pred_min": 57.4},
   "top_factors": [
     {"feature": "delta_t_k", "value": 8.3, "contribution": 0.31},
     {"feature": "rotational_speed_rpm", "value": 1310, "contribution": 0.22},
@@ -331,7 +333,7 @@ The function is used by both training and the API. A unit test checks the values
 |---|---|---|---|
 | **Binary** (main, compared) | `failure` | **Random Forest** vs. **XGBoost**; logistic regression as the reference baseline; `DummyClassifier` to illustrate accuracy | `class_weight="balanced_subsample"` / `scale_pos_weight` |
 | **Modes** (for prescription) | `twf, hdf, pwf, osf` (multi-label) | Random Forest (native multi-output) or whichever of the pair wins | Output: `p_m` for each mode |
-| *Tool RUL (could)* | minutes until tool replacement/failure | regression, metric **MAE** | Only if time remains |
+| **Tool RUL** (could, AI-11) | `rul_min` = tool wear at the end of the tool's segment minus the current wear (minutes of tool use; segments = a drop of `tool_wear_min` in UDI order, the censored last segment is excluded) | Random Forest vs. XGBoost regressors against baselines (median, rule `max(0, 200 - wear)`, typical replacement wear); metric **MAE** (+ RMSE), split by tool segment (GroupShuffleSplit 80/20 + GroupKFold(5)) | `ml/src/train_rul.py` -> `model_rul.joblib` + the `rul` section of `metadata.json`; the numbers are in `metrics.json` key `rul`. Optional at runtime; shown as `derived.tool_life_remaining_pred_min`. The prescriptive engine keeps the rule (ADR 0003) |
 
 Each algorithm is tried on two feature sets: `raw` and `raw + derived`. This shows the contribution of domain knowledge.
 
@@ -367,7 +369,8 @@ What this implies for the documentation:
 ml/artifacts/current/
 ├── model_binary.joblib
 ├── model_modes.joblib
-└── metadata.json
+├── model_rul.joblib    # optional (AI-11): tool life regressor; without it the API returns null
+└── metadata.json       # + section "rul" and files["model_rul.joblib"] added by train_rul.py
 ml/reports/
 ├── metrics.json        # algorithm comparison, confusion matrices, PR curve points (for the frontend)
 ├── eda.json            # data for the 2 required visualizations (for the frontend)

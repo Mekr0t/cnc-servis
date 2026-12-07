@@ -892,7 +892,7 @@ export interface components {
         };
         /**
          * Derived
-         * @description Derived values of a reading (app.ml.features.derive), unrounded.
+         * @description Derived values of a reading (features.derive) and the learned tool life.
          */
         Derived: {
             /** Delta T K */
@@ -906,6 +906,11 @@ export interface components {
              * @description TOOL_LIFE_LIMIT_MIN - tool wear; negative past the limit
              */
             tool_life_remaining_min: number;
+            /**
+             * Tool Life Remaining Pred Min
+             * @description learned estimate of the remaining tool life in minutes of tool use (rounded to 0.1); null when no RUL model is loaded or for predictions stored before it existed
+             */
+            tool_life_remaining_pred_min?: number | null;
         };
         /**
          * DummyReport

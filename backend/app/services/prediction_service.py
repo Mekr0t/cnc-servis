@@ -13,7 +13,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.ml.explain import top_factors
 from app.ml.features import build_features, derive
-from app.ml.inference import failure_probability, mode_probabilities
+from app.ml.inference import (
+    failure_probability,
+    mode_probabilities,
+    remaining_tool_life,
+)
 from app.ml.registry import ModelBundle
 from app.models import Prediction, SensorReading
 from app.schemas.predictions import (
@@ -55,6 +59,12 @@ def run_models(
     p = failure_probability(bundle.binary, x[bundle.binary_features])[0]
     modes = mode_probabilities(bundle.modes, x[bundle.mode_features])[0]
     predicted = p >= bundle.threshold
+    derived = derive(row)
+    if bundle.rul is not None and bundle.rul_features is not None:
+        # Learned estimate next to the rule-based tool_life_remaining_min; the
+        # engine keeps using the rule (ADR 0003). Omitted without the RUL model.
+        rul = remaining_tool_life(bundle.rul, x[bundle.rul_features])[0]
+        derived["tool_life_remaining_pred_min"] = round(rul, 1)
     factors = None
     if predicted and bundle.explainer is not None:  # SPEC §4.6: only above threshold
         # No positive contribution -> null, like below the threshold (UI empty state)
@@ -64,7 +74,7 @@ def run_models(
         threshold=bundle.threshold,
         is_failure_predicted=predicted,
         mode_probabilities=modes,
-        derived=derive(row),
+        derived=derived,
         top_factors=factors,
     )
 

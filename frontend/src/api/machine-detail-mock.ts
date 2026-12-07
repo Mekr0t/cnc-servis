@@ -65,6 +65,7 @@ function sample(id: number, at: number) {
       power_w: reading.torque_nm * reading.rotational_speed_rpm * 2 * Math.PI / 60,
       strain_min_nm: reading.torque_nm * toolWear,
       tool_life_remaining_min: Math.max(0, TOOL_LIFE_MIN - toolWear),
+      tool_life_remaining_pred_min: Math.max(0, Math.round((TOOL_LIFE_MIN + 15 - toolWear) * 10) / 10),
     },
     mode_probabilities: {
       HDF: scenario === 'overheat' ? probability * 0.94 : 0.03,
