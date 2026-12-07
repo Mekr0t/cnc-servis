@@ -112,7 +112,7 @@ services:
     command:
       - sh
       - -c
-      - python ml/src/clean.py && python ml/src/train.py --artifacts-dir ml/artifacts/current
+      - python ml/src/clean.py && python ml/src/train.py --artifacts-dir ml/artifacts/current && python ml/src/train_rul.py --artifacts-dir ml/artifacts/current
 
 volumes:
   db-data:
