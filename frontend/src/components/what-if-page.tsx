@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '@/api/client';
+import { useMachine } from '@/api/machine-detail';
 import { useWhatIfMachines, useWhatIfPrediction, type WhatIfInput, type WhatIfPrediction } from '@/api/what-if';
 import { decimal, displayDate, euros, probability, signedContribution } from '@/lib/formats';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
@@ -154,6 +155,7 @@ export function WhatIfPage() {
   const [debounced, setDebounced] = useState<WhatIfInput>();
   const current = input === debounced ? debounced : undefined;
   const machines = useWhatIfMachines();
+  const selectedMachine = useMachine(input.machine_id ?? null, { poll: false });
   const prediction = useWhatIfPrediction(current);
   const result = current ? prediction.data : undefined;
   const priority = result && (result.priority ?? highestPriority(result.recommendations));
@@ -219,7 +221,8 @@ export function WhatIfPage() {
           {current && result && <PredictionResult result={result} input={current} />}
         </section>
       </div>
-      <DigitalTwin title="Digital twin preview" reading={input} priority={priority} />
+      <DigitalTwin title="Digital twin preview" machineModel={selectedMachine.data?.model}
+        reading={input} priority={priority} />
     </>
   );
 }

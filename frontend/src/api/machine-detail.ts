@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, getJson, patchJson } from './client';
 import { FLEET_REFRESH_MS } from './fleet';
 import {
@@ -15,7 +15,7 @@ const polling = { refetchInterval: FLEET_REFRESH_MS, staleTime: FLEET_REFRESH_MS
 
 const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-const detailKey = (id: number) => ['machine', id] as const;
+const detailKey = (id: number | null) => ['machine', id] as const;
 const telemetryKey = (id: number) => [...detailKey(id), 'telemetry'] as const;
 const recommendationKey = (id: number) => [...detailKey(id), 'recommendations'] as const;
 
@@ -33,13 +33,13 @@ function mostRecent<Row extends { ts: string }>(rows: Row[]): Row[] {
   return rows.sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)).slice(-MACHINE_HISTORY_LIMIT);
 }
 
-export function useMachine(id: number) {
+export function useMachine(id: number | null, { poll = true }: { poll?: boolean } = {}) {
   return useQuery({
-    ...polling, queryKey: detailKey(id),
-    queryFn: async ({ signal }) => __MOCK_API__ ? getSampleMachine(id)
+    ...polling, queryKey: detailKey(id), staleTime: poll ? FLEET_REFRESH_MS : 60_000,
+    queryFn: id === null ? skipToken : async ({ signal }) => __MOCK_API__ ? getSampleMachine(id)
       : readDetail(await getJson(`/machines/${id}`, signal), id),
     retry: (count, error) => count < 1 && !isNotFound(error),
-    refetchInterval: (query) => isNotFound(query.state.error) ? false : FLEET_REFRESH_MS,
+    refetchInterval: (query) => poll && !isNotFound(query.state.error) ? FLEET_REFRESH_MS : false,
   });
 }
 
