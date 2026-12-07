@@ -35,7 +35,7 @@ The workflow [`deploy.yml`](../../.github/workflows/deploy.yml) deploys:
 - **automatically**, after every push to `main` that passed CI;
 - **by hand**: GitHub → Actions → Deploy → Run workflow, on the branch `main`. This also runs the demo scenario, which changes the demo data.
 
-It never starts a stopped deployment, so a merge cannot spend the credit unnoticed. While the database is stopped, an automatic run does nothing and a manual run fails. The logs are public, so the workflow hides the address of the app in them.
+It never starts a stopped deployment, so a merge cannot spend the credit unnoticed. While the database is stopped, an automatic run does nothing and a manual run fails.
 
 The owner of the subscription sets it up once with `bash infra/azure/deploy.sh github`, which needs the [GitHub CLI](https://cli.github.com/). The command creates the identity `id-cnc-github` and the repository secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`. These are identifiers, not passwords: only a workflow on `main` of our repository can log in with them (OIDC). The identity can push images and manage the apps, but it cannot start, stop or delete the database.
 

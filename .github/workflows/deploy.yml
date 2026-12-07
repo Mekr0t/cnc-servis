@@ -44,9 +44,6 @@ jobs:
       - id: azure
         name: Check that the deployment is running
         run: |
-          # The logs are public and the app has no login: hide its address.
-          domain=$(az containerapp env list -g rg-cnc-servis --query "[0].properties.defaultDomain" -o tsv)
-          echo "::add-mask::$domain"
           echo "web=$(az containerapp show -g rg-cnc-servis -n web --query properties.configuration.ingress.fqdn -o tsv)" >> "$GITHUB_OUTPUT"
           state=$(az postgres flexible-server list -g rg-cnc-servis --query "[0].state" -o tsv)
           if [ "$state" = Ready ]; then
