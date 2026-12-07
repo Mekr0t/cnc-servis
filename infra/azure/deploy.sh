@@ -44,7 +44,8 @@ init() {
   local suffix
   suffix=$(printf %s "$SUBSCRIPTION" | sha256sum | cut -c1-6)
   ACR=cncservis$suffix
-  PG=psql-cnc-servis-$suffix
+  # With the region: a failed create blocks the name for the other regions.
+  PG=psql-cnc-$DB_LOCATION-$suffix
 }
 
 require_group() {
