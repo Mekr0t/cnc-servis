@@ -8,6 +8,7 @@ import { useSession } from '@/api/session';
 import { decimal, displayDate, probability, signedContribution } from '@/lib/formats';
 import { supportsViewTransitions } from '@/lib/navigation';
 import { HDF_DELTA_T_K, HDF_SPINDLE_SPEED_RPM } from '@/lib/telemetry-limits';
+import { TOOL_LIFE_MIN } from '@/lib/what-if-limits';
 import { DigitalTwin } from '@/twin/digital-twin';
 import { highestPriority } from '@/twin/twin-state';
 import { LoadError } from './load-error';
@@ -81,6 +82,7 @@ function ScenarioControl({ machine }: { machine: Machine }) {
 
 function PredictionPanel({ prediction }: { prediction?: Prediction }) {
   const modes = Object.entries(prediction?.mode_probabilities ?? {}).sort((a, b) => b[1] - a[1]);
+  const predictedLife = prediction?.derived.tool_life_remaining_pred_min;
   return (
     <section className="machine-panel machine-prediction" aria-labelledby="latest-prediction">
       <h2 id="latest-prediction">Current prediction</h2>
@@ -92,6 +94,13 @@ function PredictionPanel({ prediction }: { prediction?: Prediction }) {
             {prediction.is_failure_predicted ? 'Failure predicted' : 'Below threshold'}
           </StatusBadge></p>
           <p className="machine-muted">Generated <time dateTime={prediction.ts}>{displayDate(prediction.ts)}</time></p>
+          <h3>Tool life</h3>
+          <dl className="machine-pairs">
+            <div><dt>Predicted remaining tool life</dt>
+              <dd>{predictedLife == null ? '—' : `≈ ${Math.round(predictedLife)} min`}</dd></div>
+            <div><dt>Remaining until the {TOOL_LIFE_MIN} min service interval</dt>
+              <dd>{Math.max(0, Math.round(prediction.derived.tool_life_remaining_min))} min</dd></div>
+          </dl>
           <h3>Failure modes</h3>
           {modes.length === 0 ? <p>No mode probabilities are available.</p> :
             <dl className="machine-pairs">

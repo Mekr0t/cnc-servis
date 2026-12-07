@@ -9,7 +9,7 @@ from __future__ import annotations
 import statistics
 import time
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -440,3 +440,64 @@ def test_predict_with_top_factors_takes_less_than_500_ms(
     median = statistics.median(times)
     print(f"/predict with top_factors: median {median * 1000:.0f} ms")
     assert median < 0.5, times
+
+
+# --- remaining tool life (AI-11) ---
+
+
+@dataclass
+class FakeRul:
+    value: float
+
+    def predict(self, x: pd.DataFrame) -> np.ndarray:
+        assert list(x.columns) == FEATURES
+        return np.full(len(x), self.value)
+
+
+def _use_rul(fakes: Fakes, value: float) -> None:
+    bundle = replace(
+        fake_bundle(fakes.binary, fakes.modes),
+        rul=FakeRul(value),
+        rul_features=list(FEATURES),
+    )
+    runtime = ModelRuntime(bundle, Path("/fake"))
+    app.dependency_overrides[get_model_runtime] = lambda: runtime
+
+
+def test_predict_returns_the_predicted_tool_life(
+    client: TestClient, fakes: Fakes
+) -> None:
+    _use_rul(fakes, 61.26)
+    r = client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
+    derived = r.json()["derived"]
+    assert derived["tool_life_remaining_pred_min"] == 61.3  # rounded to 0.1
+    assert derived["tool_life_remaining_min"] == 60  # the rule is unchanged
+
+
+def test_predicted_tool_life_is_never_negative(
+    client: TestClient, fakes: Fakes
+) -> None:
+    _use_rul(fakes, -4.0)
+    r = client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
+    assert r.json()["derived"]["tool_life_remaining_pred_min"] == 0.0
+
+
+def test_ingest_stores_and_serves_the_predicted_tool_life(
+    client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    _use_rul(fakes, 42.0)
+    body = ingest(client, machine.id)
+    assert body["prediction"]["derived"]["tool_life_remaining_pred_min"] == 42.0
+    r = client.get(f"/api/v1/machines/{machine.id}/predictions")
+    assert r.json()[-1]["derived"]["tool_life_remaining_pred_min"] == 42.0
+
+
+def test_without_the_rul_model_the_predicted_tool_life_is_null(
+    client: TestClient, fakes: Fakes, machine: Machine
+) -> None:
+    # the fakes fixture has no RUL model
+    r = client.post("/api/v1/predict", json={**OVERHEAT, "quality_variant": "M"})
+    assert r.status_code == 200
+    assert r.json()["derived"]["tool_life_remaining_pred_min"] is None
+    body = ingest(client, machine.id)
+    assert body["prediction"]["derived"]["tool_life_remaining_pred_min"] is None

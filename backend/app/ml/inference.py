@@ -64,3 +64,14 @@ def failure_probability(model: Any, x: pd.DataFrame) -> list[float]:
         classes = getattr(model, "classes_", [0])
         col = proba[:, 0] if int(classes[0]) == 1 else np.zeros(proba.shape[0])
     return [float(v) for v in np.clip(col, 0.0, 1.0)]
+
+
+def remaining_tool_life(model: Any, x: pd.DataFrame) -> list[float]:
+    """Predicted remaining tool life in minutes of tool use, clipped at 0.
+
+    ``model`` is the regressor of ``ml/src/train_rul.py`` (target: wear at the end
+    of the tool's segment minus the current wear, SPEC section 4.3). Training and
+    the API call this function, so metrics and API values share one code path.
+    """
+    pred = np.asarray(model.predict(x), dtype=float).reshape(-1)
+    return [float(v) for v in np.clip(pred, 0.0, None)]

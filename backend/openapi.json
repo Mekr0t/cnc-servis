@@ -734,7 +734,7 @@
         "type": "object"
       },
       "Derived": {
-        "description": "Derived values of a reading (app.ml.features.derive), unrounded.",
+        "description": "Derived values of a reading (features.derive) and the learned tool life.",
         "properties": {
           "delta_t_k": {
             "title": "Delta T K",
@@ -752,6 +752,19 @@
             "description": "TOOL_LIFE_LIMIT_MIN - tool wear; negative past the limit",
             "title": "Tool Life Remaining Min",
             "type": "number"
+          },
+          "tool_life_remaining_pred_min": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "learned estimate of the remaining tool life in minutes of tool use (rounded to 0.1); null when no RUL model is loaded or for predictions stored before it existed",
+            "title": "Tool Life Remaining Pred Min"
           }
         },
         "required": [
