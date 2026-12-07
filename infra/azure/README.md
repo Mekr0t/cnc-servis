@@ -60,7 +60,10 @@ The spending is in the Azure portal under Cost Management, with a delay of about
 - **The model is part of the api image.** After retraining, commit the artifacts and run `up` again.
 - **Database password:** the script generates it and stores it only as a secret of the `api` app. Nobody needs to know it.
 - **The database accepts connections from any Azure service** (ADR 0004), protected by the password and TLS.
-- **The API has no login**, so anyone with the URL can change the demo data. This is another reason to stop it after a demo.
+- **Sign-in** comes with ARCH-14 (SPEC §3). Until it is deployed, anyone with the URL can change the demo data, which is another reason to stop it after a demo. After it is deployed:
+  - Create the first admin: `az containerapp exec -g rg-cnc-servis -n api --command "python -m app.accounts create NAME"`.
+  - For the demo scenario in GitHub Actions, create a dispatcher called `smoke` in the app and store its password as the repository secret `SMOKE_PASSWORD`.
+  - The token of the simulator needs no care: the script generates it.
 - **A stopped PostgreSQL server starts again by itself after 7 days**, so check `status` from time to time.
 
 ## When something fails

@@ -61,4 +61,13 @@ jobs:
         name: Demo scenario
         env:
           WEB: ${{ steps.azure.outputs.web }}
-        run: python3 scripts/smoke_test.py --api "https://$WEB/api/v1"
+          # With sign-in (ARCH-14): the password of the account smoke.
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: |
+          if [ -n "$SMOKE_PASSWORD" ]; then
+            SIMULATOR_TOKEN=$(az containerapp secret show -g rg-cnc-servis -n api --secret-name simulator-token --query value -o tsv)
+            echo "::add-mask::$SIMULATOR_TOKEN"
+            export SIMULATOR_TOKEN
+            set -- --user smoke
+          fi
+          python3 scripts/smoke_test.py --api "https://$WEB/api/v1" "$@"

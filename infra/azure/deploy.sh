@@ -210,11 +210,22 @@ create_app() {
 }
 
 deploy_apps() {
+  # Sign-in (ARCH-14): the api and the simulator share a token. It is generated
+  # once and lives only in their secrets; an api without sign-in ignores it.
+  local domain token= sim_env
+  domain=$(azq containerapp env show -g $RG -n $ENVIRONMENT --query properties.defaultDomain)
+  if app_exists api; then
+    token=$(azq containerapp secret list -g $RG -n api --show-values --query "[?name=='simulator-token'].value")
+  fi
+  token=${token:-$(openssl rand -hex 32)}
+  sim_env=SIMULATOR_TOKEN=secretref:simulator-token
+
   log "App api"
   if app_exists api; then
     # The DB password lives only in this app's secret; an update keeps it.
     [ -z "$DB_PASSWORD" ] || azrun containerapp secret set -g $RG -n api --secrets "database-url=$(database_url)"
-    azrun containerapp update -g $RG -n api --image "$API_IMAGE" --min-replicas 1
+    azrun containerapp secret set -g $RG -n api --secrets "simulator-token=$token"
+    azrun containerapp update -g $RG -n api --image "$API_IMAGE" --min-replicas 1       --set-env-vars $sim_env "TRUSTED_ORIGINS=https://web.$domain"
   else
     if [ -z "$DB_PASSWORD" ]; then
       # The server is there but the app with the secret is not: set a new password.
@@ -223,7 +234,7 @@ deploy_apps() {
     fi
     create_app api "$API_IMAGE" --ingress external --target-port 8000 --min-replicas 1 \
       --cpu 0.5 --memory 1.0Gi \
-      --secrets "database-url=$(database_url)" --env-vars DATABASE_URL=secretref:database-url
+      --secrets "database-url=$(database_url)" "simulator-token=$token"       --env-vars DATABASE_URL=secretref:database-url $sim_env "TRUSTED_ORIGINS=https://web.$domain"
   fi
   local api
   api=https://$(app_fqdn api)
@@ -239,12 +250,13 @@ deploy_apps() {
   if has_simulator; then
     log "App simulator"
     if app_exists simulator; then
-      azrun containerapp update -g $RG -n simulator --image "$API_IMAGE" --min-replicas 1
+      azrun containerapp secret set -g $RG -n simulator --secrets "simulator-token=$token"
+      azrun containerapp update -g $RG -n simulator --image "$API_IMAGE" --min-replicas 1         --set-env-vars $sim_env
     else
       # By path: az cannot pass an argument that starts with a dash (python -m ...).
       create_app simulator "$API_IMAGE" --min-replicas 1 --cpu 0.25 --memory 0.5Gi \
         --command python --args app/sim/runner.py \
-        --env-vars PYTHONPATH=/app "API_URL=$api/api/v1" SIM_TICK_SECONDS=15
+        --secrets "simulator-token=$token"         --env-vars PYTHONPATH=/app "API_URL=$api/api/v1" SIM_TICK_SECONDS=15 $sim_env
     fi
   fi
 }
